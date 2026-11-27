@@ -151,3 +151,32 @@ def test_main_flow_remains_functional_after_seeding():
     # Total visits should now be 7 + 1 = 8
     all_visits = client.get("/api/visits").json()
     assert len(all_visits) == 8
+
+def test_fresh_volume_and_second_restart_idempotent(tmp_path):
+    """Verify startup and auto-seed work on a brand-new empty volume and do not duplicate on restart."""
+    original_url = settings.database_url
+    original_demo = settings.demo_mode
+    fresh_db = tmp_path / "fresh_vol" / "asha_bol.db"
+    settings.database_url = f"sqlite:///{fresh_db.as_posix()}"
+    settings.demo_mode = True
+
+    try:
+        # 1. Brand-new volume: calling seed_database directly without prior init_db()
+        first_count = seed_database(force=False)
+        assert first_count == 7
+        assert fresh_db.exists()
+
+        # 2. Simulate first app lifespan startup & second restart
+        with TestClient(app) as c1:
+            res1 = c1.get("/api/visits")
+            assert res1.status_code == 200
+            assert len(res1.json()) == 7
+
+        with TestClient(app) as c2:
+            res2 = c2.get("/api/visits")
+            assert res2.status_code == 200
+            # Must still be 7 (no duplicate seeding on restart)
+            assert len(res2.json()) == 7
+    finally:
+        settings.database_url = original_url
+        settings.demo_mode = original_demo

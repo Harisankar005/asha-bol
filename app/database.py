@@ -13,7 +13,7 @@ def get_db_path() -> str:
     """Extract file path from sqlite URL or fallback to default data directory."""
     db_url = settings.database_url
     if db_url.startswith("sqlite:///"):
-        path = db_url.replace("sqlite:///", "")
+        path = db_url.replace("sqlite:///", "", 1)
     else:
         path = "./data/asha_bol.db"
     
@@ -25,10 +25,13 @@ def get_db_path() -> str:
 
 def get_connection() -> sqlite3.Connection:
     """Returns a configured SQLite connection with row_factory set to sqlite3.Row."""
-    conn = sqlite3.connect(get_db_path())
+    conn = sqlite3.connect(get_db_path(), timeout=15.0)
     conn.row_factory = sqlite3.Row
-    # Enable WAL mode for concurrent read/write performance
-    conn.execute("PRAGMA journal_mode=WAL;")
+    try:
+        # Enable WAL mode for concurrent read/write performance if supported by the volume FS
+        conn.execute("PRAGMA journal_mode=WAL;")
+    except sqlite3.OperationalError:
+        pass
     return conn
 
 def init_db():

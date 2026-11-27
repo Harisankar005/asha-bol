@@ -7,7 +7,7 @@ All names and data are strictly fictional.
 
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any
-from app.database import get_connection, save_visit_record
+from app.database import init_db, get_connection, save_visit_record
 
 def generate_synthetic_visits() -> List[Dict[str, Any]]:
     """Generates 7 synthetic visits with dates relative to today."""
@@ -180,9 +180,11 @@ def generate_synthetic_visits() -> List[Dict[str, Any]]:
 def seed_database(force: bool = False) -> int:
     """Inserts synthetic demo records into the database with relative dates.
     
-    If force is False, only seeds when visits table is empty.
+    Ensures tables exist first (safe on fresh volume).
+    If force is False, only seeds when visits table is empty (safe on restart).
     Returns number of records seeded.
     """
+    init_db()
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT COUNT(*) FROM visits")
