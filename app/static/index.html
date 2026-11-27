@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASHA Bol - Voice-First Health Visit Assistant</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-content">
+      <div class="logo-area">
+        <span class="logo-icon">🩺</span>
+        <div>
+          <h1>ASHA Bol <span class="hindi-text">आशा बोल</span></h1>
+          <p class="tagline">Voice-First Health Companion for ASHA & Anganwadi Workers</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span id="service-badge" class="badge badge-warning">Loading services...</span>
+        <span id="network-badge" class="badge badge-success">Online</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mandatory clinical disclaimer -->
+  <div class="disclaimer-banner">
+    <span class="warning-icon">⚠️</span>
+    <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose. Synthetic data only.</span>
+  </div>
+
+  <!-- Navigation bar -->
+  <nav class="main-nav">
+    <button class="nav-tab active" data-tab="record-tab">
+      <span class="tab-icon">🎙️</span> 1. Record Visit
+    </button>
+    <button class="nav-tab" data-tab="visits-tab">
+      <span class="tab-icon">📋</span> 2. Visits List (<span id="visits-count">0</span>)
+    </button>
+    <button class="nav-tab" data-tab="flagged-tab">
+      <span class="tab-icon">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
+    </button>
+    <button class="nav-tab" data-tab="export-tab">
+      <span class="tab-icon">📊</span> 4. Export & Tools
+    </button>
+  </nav>
+
+  <main class="main-container">
+    <!-- SECTION 1: RECORD VISIT -->
+    <section id="record-tab" class="tab-pane active">
+      <div class="card">
+        <h2>Voice Note Recording</h2>
+        <p class="section-desc">Speak naturally in your preferred language about the beneficiary, their vitals, and actions taken.</p>
+
+        <!-- Language selection -->
+        <div class="form-row language-row">
+          <label for="language-select"><strong>Select Spoken Language:</strong></label>
+          <select id="language-select" class="form-control">
+            <option value="hi-IN" selected>Hindi (हिन्दी - hi-IN)</option>
+            <option value="ml-IN">Malayalam (മലയാളം - ml-IN)</option>
+            <option value="ta-IN">Tamil (தமிழ் - ta-IN)</option>
+            <option value="en-IN">Indian English (en-IN)</option>
+          </select>
+        </div>
+
+        <!-- Sample Utterance Quick Load -->
+        <div class="sample-utterances">
+          <span class="sample-label">Quick Test Prompts:</span>
+          <button type="button" class="btn-chip" data-sample="Sunita, 8 months pregnant, BP 130 by 90, iron tablets given, next visit in two weeks" data-lang="en-IN">Normal ANC (English)</button>
+          <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP & Danger Sign (Hindi)</button>
+          <button type="button" class="btn-chip" data-sample="Newborn child Priya has fever 102 degrees, breast feeding well, paracetamol syrup advised" data-lang="en-IN">Newborn Fever</button>
+          <button type="button" class="btn-chip chip-warning" data-sample="BP 120 by 80, 5 months pregnant, calcium tablets provided" data-lang="en-IN">Missing Name Test</button>
+        </div>
+
+        <!-- Big Mic Button -->
+        <div class="mic-container">
+          <button id="mic-btn" class="mic-button" title="Click to start/stop speaking">
+            <div class="mic-circle">
+              <span class="mic-icon">🎙️</span>
+            </div>
+            <span id="mic-status-label" class="mic-label">Click to Start Speaking</span>
+          </button>
+          <div id="mic-pulse" class="pulse-indicator hidden"></div>
+        </div>
+
+        <div id="browser-warning" class="alert alert-warning hidden">
+          <strong>Browser Speech Notice:</strong> Your browser does not support Speech Recognition natively. You can still type or paste text into the box below and test extraction. (Google Chrome/Edge recommended for live mic).
+        </div>
+
+        <!-- Live transcript box -->
+        <div class="transcript-section">
+          <div class="section-header">
+            <label for="transcript-input"><strong>Transcript (Live Spoken / Editable):</strong></label>
+            <span class="hint-text">You can edit or correct the transcript before parsing</span>
+          </div>
+          <textarea id="transcript-input" rows="4" class="form-control" placeholder="Spoken words will appear here in real time. You can also type or edit this text anytime..."></textarea>
+          
+          <div class="action-buttons">
+            <button id="clear-btn" class="btn btn-secondary">Clear</button>
+            <button id="parse-btn" class="btn btn-primary">
+              <span>⚡ Extract & Check Danger Signs</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 2: REVIEW & CONFIRM CARD (Shown after parsing) -->
+      <div id="review-card" class="card review-card hidden">
+        <div class="review-header">
+          <h2>Review & Confirm Visit Record</h2>
+          <span class="badge badge-info" id="parser-type-badge">Parser: Basic</span>
+        </div>
+        
+        <p class="alert alert-info">
+          Please verify all fields extracted below. <strong>Nothing is saved until you click Confirm.</strong> If any vitals or fields are missing, enter them below.
+        </p>
+
+        <!-- Danger Signs Alert Banner -->
+        <div id="danger-banner" class="danger-banner hidden">
+          <div class="danger-banner-header">
+            <span class="danger-icon">🚨</span>
+            <h3>CRITICAL DANGER SIGNS DETECTED</h3>
+          </div>
+          <ul id="danger-list" class="danger-list"></ul>
+          <p class="danger-action-note">Immediate referral / supervisor notification advised according to national protocols.</p>
+        </div>
+
+        <!-- Extracted form fields -->
+        <form id="review-form" class="review-grid">
+          <div class="form-group">
+            <label for="field-name">Beneficiary Name *</label>
+            <input type="text" id="field-name" class="form-control" placeholder="(Required - enter if missing)">
+          </div>
+
+          <div class="form-group">
+            <label for="field-type">Beneficiary Type</label>
+            <select id="field-type" class="form-control">
+              <option value="pregnant woman">Pregnant Woman</option>
+              <option value="newborn">Newborn</option>
+              <option value="child">Child</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="field-visit-type">Visit Type</label>
+            <input type="text" id="field-visit-type" class="form-control" placeholder="e.g. Antenatal Care (ANC), Postnatal (PNC)">
+          </div>
+
+          <div class="form-group">
+            <label for="field-pregnancy-months">Pregnancy Months (if pregnant)</label>
+            <input type="number" id="field-pregnancy-months" class="form-control" min="1" max="9" placeholder="e.g. 8">
+          </div>
+
+          <div class="form-group">
+            <label for="field-bp-systolic">BP Systolic (mmHg)</label>
+            <input type="number" id="field-bp-systolic" class="form-control" placeholder="e.g. 120">
+          </div>
+
+          <div class="form-group">
+            <label for="field-bp-diastolic">BP Diastolic (mmHg)</label>
+            <input type="number" id="field-bp-diastolic" class="form-control" placeholder="e.g. 80">
+          </div>
+
+          <div class="form-group">
+            <label for="field-hemoglobin">Hemoglobin (g/dL)</label>
+            <input type="number" step="0.1" id="field-hemoglobin" class="form-control" placeholder="e.g. 11.0">
+          </div>
+
+          <div class="form-group">
+            <label for="field-next-visit">Next Visit Due Date</label>
+            <input type="date" id="field-next-visit" class="form-control">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="field-symptoms">Symptoms (comma-separated)</label>
+            <input type="text" id="field-symptoms" class="form-control" placeholder="e.g. headache, blurred vision, fever">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="field-actions">Actions Taken (comma-separated)</label>
+            <input type="text" id="field-actions" class="form-control" placeholder="e.g. IFA tablets given, paracetamol advised, referred to PHC">
+          </div>
+
+          <div class="form-group full-width">
+            <label>Raw Spoken Transcript</label>
+            <div id="field-raw-transcript" class="raw-transcript-view"></div>
+          </div>
+        </form>
+
+        <div class="review-actions">
+          <button id="cancel-review-btn" class="btn btn-secondary">Cancel / Edit Voice Note</button>
+          <button id="confirm-save-btn" class="btn btn-success">
+            <span>✅ Confirm & Save Visit Record</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: VISITS LIST -->
+    <section id="visits-tab" class="tab-pane">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2>Saved Visit Records</h2>
+            <p class="section-desc">All confirmed community visits recorded during field rounds.</p>
+          </div>
+          <button id="refresh-visits-btn" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="visits-table">
+            <thead>
+              <tr>
+                <th>Date / Time</th>
+                <th>Beneficiary</th>
+                <th>Type</th>
+                <th>Vitals (BP / Hb)</th>
+                <th>Symptoms & Actions</th>
+                <th>Status</th>
+                <th>Next Visit</th>
+              </tr>
+            </thead>
+            <tbody id="visits-tbody">
+              <tr>
+                <td colspan="7" class="text-center">No visits recorded yet. Speak a note to add one.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: FLAGGED CASES (SUPERVISOR TAB) -->
+    <section id="flagged-tab" class="tab-pane">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2>🚨 Flagged Danger Cases (Supervisor / MO Review)</h2>
+            <p class="section-desc">High-risk cases requiring urgent medical officer referral or immediate follow-up.</p>
+          </div>
+          <span class="badge badge-danger" id="flagged-badge-count">0 Cases Flagged</span>
+        </div>
+        <div id="flagged-cards-container" class="flagged-container">
+          <div class="empty-state">No danger signs flagged so far.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: EXPORT & TOOLS -->
+    <section id="export-tab" class="tab-pane">
+      <div class="card">
+        <h2>Data Export & Demo Tools</h2>
+        <p class="section-desc">Download records for administrative reporting or load synthetic test data for evaluation.</p>
+
+        <div class="export-grid">
+          <div class="export-box">
+            <h3>📥 Export to CSV</h3>
+            <p>Download all recorded visits in standard CSV format for offline reporting and district HMIS upload.</p>
+            <a href="/api/visits/export" class="btn btn-primary" download="asha_bol_visits.csv">
+              <span>📊 Download CSV File</span>
+            </a>
+          </div>
+
+          <div class="export-box">
+            <h3>🌱 Seed Synthetic Demo Data</h3>
+            <p>Populate the database with 4 realistic synthetic sample visits (including flagged high BP and maternal danger cases).</p>
+            <button id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer with status badges -->
+  <footer class="app-footer">
+    <div class="footer-container">
+      <div class="footer-badges">
+        <span class="footer-item"><strong>Speech Engine:</strong> <span id="speech-engine-label">Web Speech API (Browser native)</span></span>
+        <span class="footer-separator">•</span>
+        <span class="footer-item"><strong>Extraction Engine:</strong> <span id="extraction-engine-label">Detecting...</span></span>
+        <span class="footer-separator">•</span>
+        <span class="footer-item"><strong>Storage:</strong> SQLite (Local Docker Volume)</span>
+      </div>
+      <div class="footer-subtext">
+        ASHA Bol Prototype • Round 2 Submission • Synthetic Data Only • No Real Patient Identifiers
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/speech.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

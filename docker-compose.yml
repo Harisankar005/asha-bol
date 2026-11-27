@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    container_name: asha_bol_app
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DATABASE_URL=sqlite:///./data/asha_bol.db
+    volumes:
+      - asha_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  asha_data:

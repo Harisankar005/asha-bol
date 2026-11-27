@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Environment and secrets - NEVER COMMIT KEYS
+.env
+*.env.local
+
+# Database
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Operating Systems & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
