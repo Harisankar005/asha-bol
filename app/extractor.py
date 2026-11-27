@@ -12,7 +12,7 @@ import json
 import logging
 from datetime import datetime, timedelta
 from typing import Dict, Any, Tuple, Optional, List
-from app.config import settings
+from app.config import settings, get_app_now
 from app.deidentify import deidentify_transcript, restore_extracted_name
 from app.danger_rules import evaluate_danger_signs
 
@@ -219,9 +219,9 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
             if act_text not in actions_taken:
                 actions_taken.append(act_text)
 
-    # 7. Next Visit Date
+    # 7. Next Visit Date (computed in APP_TIMEZONE)
     next_visit_date: Optional[str] = None
-    today = datetime.now()
+    today = get_app_now()
     if "two weeks" in lower_text or "2 weeks" in lower_text or "do hafte" in lower_text:
         next_visit_date = (today + timedelta(days=14)).strftime("%Y-%m-%d")
     elif "one week" in lower_text or "1 week" in lower_text or "ek hafta" in lower_text:

@@ -7,7 +7,7 @@ import json
 import os
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
-from app.config import settings
+from app.config import settings, get_app_today_str
 
 def get_db_path() -> str:
     """Extract file path from sqlite URL or fallback to default data directory."""
@@ -199,6 +199,15 @@ def get_flagged_visits() -> List[Dict[str, Any]]:
     """Returns only visits with active danger flags."""
     all_visits = get_all_visits()
     return [v for v in all_visits if v["has_danger_signs"]]
+
+def get_due_visits(reference_utc: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Returns visits whose next_visit_date is today or earlier in APP_TIMEZONE (default Asia/Kolkata)."""
+    today_str = get_app_today_str(reference_utc)
+    all_visits = get_all_visits()
+    return [
+        v for v in all_visits
+        if v.get("next_visit_date") and v["next_visit_date"] <= today_str
+    ]
 
 def get_all_audit_logs() -> List[Dict[str, Any]]:
     """Returns all audit logs ordered by id DESC."""

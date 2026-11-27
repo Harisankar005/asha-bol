@@ -63,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const refreshVisitsBtn = document.getElementById('refresh-visits-btn');
   const flaggedCardsContainer = document.getElementById('flagged-cards-container');
   const flaggedBadgeCount = document.getElementById('flagged-badge-count');
+  const seedBox = document.getElementById('seed-box');
   const seedDataBtn = document.getElementById('seed-data-btn');
 
   // App State
@@ -70,6 +71,49 @@ document.addEventListener('DOMContentLoaded', () => {
   let serverHealth = null;
   let consentGiven = false;
   let currentExtractedData = null;
+
+  // -------------------------------------------------------------
+  // Date Helpers (Asia/Kolkata & DD/MM/YYYY en-IN formatting)
+  // -------------------------------------------------------------
+  function getTodayLocalStr() {
+    if (serverHealth && serverHealth.today_local) {
+      return serverHealth.today_local;
+    }
+    const tz = (serverHealth && serverHealth.app_timezone) || 'Asia/Kolkata';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+  }
+
+  function formatDateIN(dateStr) {
+    if (!dateStr) return '—';
+    const pureDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).trim());
+    if (pureDateMatch) {
+      return `${pureDateMatch[3]}/${pureDateMatch[2]}/${pureDateMatch[1]}`;
+    }
+    const dt = new Date(dateStr);
+    if (isNaN(dt.getTime())) return dateStr;
+    const tz = (serverHealth && serverHealth.app_timezone) || 'Asia/Kolkata';
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: tz,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).format(dt);
+  }
+
+  function formatDateTimeIN(dateStr) {
+    if (!dateStr) return '—';
+    const dt = new Date(dateStr);
+    if (isNaN(dt.getTime())) return dateStr;
+    const tz = (serverHealth && serverHealth.app_timezone) || 'Asia/Kolkata';
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: tz,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(dt);
+  }
 
   // -------------------------------------------------------------
   // 1. Toast Notifications
@@ -101,6 +145,15 @@ document.addEventListener('DOMContentLoaded', () => {
         serviceBadge.className = 'badge badge-warning';
         serviceBadge.textContent = 'Gemini key not set, using basic parser';
         extractionEngineLabel.textContent = 'Deterministic Rule-Based Parser (Fallback)';
+      }
+
+      // Show Load Synthetic Sample Data card ONLY when DEMO_MODE=true
+      if (seedBox) {
+        if (data.demo_mode) {
+          seedBox.classList.remove('hidden');
+        } else {
+          seedBox.classList.add('hidden');
+        }
       }
     } catch (err) {
       console.warn('Backend connection error:', err);
@@ -147,8 +200,21 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // -------------------------------------------------------------
-  // 5. Consent Step Logic
+  // 5. Consent Step Logic (Always unchecked on every page load)
   // -------------------------------------------------------------
+  function resetConsentState() {
+    consentGiven = false;
+    consentCheckbox.checked = false;
+    acceptConsentBtn.disabled = true;
+    recordingScreen.classList.add('hidden');
+    reviewCard.classList.add('hidden');
+    consentScreen.classList.remove('hidden');
+  }
+
+  // Enforce unchecked state on initial load and browser back/forward cache restore
+  resetConsentState();
+  window.addEventListener('pageshow', resetConsentState);
+
   consentCheckbox.addEventListener('change', () => {
     acceptConsentBtn.disabled = !consentCheckbox.checked;
   });
@@ -161,14 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('Beneficiary verbal consent verified and recorded.');
   });
 
-  resetConsentBtn.addEventListener('click', () => {
-    consentGiven = false;
-    consentCheckbox.checked = false;
-    acceptConsentBtn.disabled = true;
-    recordingScreen.classList.add('hidden');
-    reviewCard.classList.add('hidden');
-    consentScreen.classList.remove('hidden');
-  });
+  resetConsentBtn.addEventListener('click', resetConsentState);
 
   // -------------------------------------------------------------
   // 6. Speech Recognition Setup (Web Speech API)
@@ -435,7 +494,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderDueFollowups(visits) {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayLocalStr();
     const dueVisits = visits.filter(v => v.next_visit_date && v.next_visit_date <= todayStr);
     
     if (!dueFollowupsCard) return;
@@ -452,7 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
     dueVisits.forEach(v => {
       const isOverdue = v.next_visit_date < todayStr;
       const tagClass = isOverdue ? 'due-tag-overdue' : 'due-tag-today';
-      const tagLabel = isOverdue ? `Overdue (${v.next_visit_date})` : 'Due Today';
+      const tagLabel = isOverdue ? `Overdue (${formatDateIN(v.next_visit_date)})` : `Due Today (${formatDateIN(v.next_visit_date)})`;
 
       const item = document.createElement('div');
       item.className = 'due-item';
@@ -476,7 +535,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     visitsTbody.innerHTML = '';
     visits.forEach((v, index) => {
-      const dateStr = v.created_at ? new Date(v.created_at).toLocaleDateString() : 'Today';
+      const dateStr = formatDateIN(v.created_at);
+      const nextDueStr = formatDateIN(v.next_visit_date);
       const bpStr = (v.bp_systolic && v.bp_diastolic) ? `${v.bp_systolic}/${v.bp_diastolic} mmHg` : 'Not recorded';
       const hbStr = v.hemoglobin ? `${v.hemoglobin} g/dL` : 'Not recorded';
       
@@ -493,7 +553,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td><span class="badge badge-info">${escapeHtml(v.beneficiary_type)}</span></td>
         <td>${dateStr}</td>
         <td>${dangerIcon}</td>
-        <td>${v.next_visit_date || '—'}</td>
+        <td>${nextDueStr}</td>
         <td><button type="button" class="expand-btn"><span>Expand</span> ▼</button></td>
       `;
 
@@ -568,6 +628,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const card = document.createElement('div');
       card.className = 'flagged-card';
       const reasonsHtml = (f.danger_reasons || []).map(r => `<li>${escapeHtml(r)}</li>`).join('');
+      const nextDueFormatted = f.next_visit_date ? formatDateIN(f.next_visit_date) : 'Immediate';
+      const recordedFormatted = formatDateTimeIN(f.created_at);
       
       card.innerHTML = `
         <div class="section-header">
@@ -580,7 +642,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <strong>Triggered Clinical Danger Signs:</strong>
           <ul style="margin: 0.35rem 0 0 1rem;">${reasonsHtml}</ul>
         </div>
-        <p style="margin-top: 0.5rem;"><small><strong>Next Due:</strong> ${f.next_visit_date || 'Immediate'} | <strong>Recorded:</strong> ${new Date(f.created_at).toLocaleString()}</small></p>
+        <p style="margin-top: 0.5rem;"><small><strong>Next Due:</strong> ${nextDueFormatted} | <strong>Recorded:</strong> ${recordedFormatted}</small></p>
         <div class="raw-transcript-view" style="margin-top: 0.5rem;">
           <small><strong>Note:</strong> "${escapeHtml(f.raw_transcript)}"</small>
         </div>
@@ -589,7 +651,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Seed Synthetic Demo Data Button
+  // Seed Synthetic Demo Data Button (Idempotent, only visible in DEMO_MODE=true)
   if (seedDataBtn) {
     seedDataBtn.addEventListener('click', async () => {
       seedDataBtn.disabled = true;
@@ -598,7 +660,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const res = await fetch('/api/seed', { method: 'POST' });
         if (!res.ok) throw new Error('Seeding failed');
         const data = await res.json();
-        showToast(`Loaded ${data.records_seeded} synthetic demo visits successfully!`);
+        if (data.records_seeded > 0) {
+          showToast(`Loaded ${data.records_seeded} synthetic demo visits successfully!`);
+        } else {
+          showToast('Demo sample records already exist (no duplicates added).');
+        }
         await loadVisits();
       } catch (err) {
         alert(`Seeding error: ${err.message}`);
@@ -619,6 +685,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initial runs
   updateNetworkStatus();
-  checkHealth();
-  loadVisits();
+  checkHealth().then(() => loadVisits());
 });

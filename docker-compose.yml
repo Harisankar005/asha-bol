@@ -6,6 +6,7 @@ services:
       - "3000:3000"
     environment:
       - PORT=3000
+      - APP_TIMEZONE=${APP_TIMEZONE:-Asia/Kolkata}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
       - DATABASE_URL=sqlite:///./data/asha_bol.db

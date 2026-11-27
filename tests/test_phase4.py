@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from app.main import app
 from app.database import init_db, get_connection, get_all_visits, save_visit_record, sanitize_csv_cell
 from app.seed import seed_database
-from app.config import settings
+from app.config import settings, get_app_today_str
 
 client = TestClient(app)
 
@@ -32,8 +32,8 @@ def test_seed_database_dynamic_dates():
     flagged = [v for v in visits if v["has_danger_signs"]]
     assert len(flagged) == 3
 
-    # Check due today and overdue visits
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Check due today and overdue visits in APP_TIMEZONE (Asia/Kolkata)
+    today_str = get_app_today_str()
     due_today = [v for v in visits if v.get("next_visit_date") == today_str]
     overdue = [v for v in visits if v.get("next_visit_date") and v["next_visit_date"] < today_str]
     
@@ -51,7 +51,7 @@ def test_due_followups_endpoint():
     assert res.status_code == 200
     due = res.json()
     assert len(due) >= 2
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_str = get_app_today_str()
     for d in due:
         assert d["next_visit_date"] <= today_str
 

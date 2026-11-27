@@ -36,6 +36,7 @@ Copy `.env.example` to `.env` if you wish to customize behavior, or run with def
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `PORT` | `3000` | Server port exposed by FastAPI and Docker Compose. |
+| `APP_TIMEZONE` | `Asia/Kolkata` | Timezone used for due/overdue follow-up calculation and seeded dates. |
 | `DATABASE_URL` | `sqlite:///./data/asha_bol.db` | SQLite persistence path inside the container volume. |
 | `DEMO_MODE` | `true` (in Compose) / `false` (in code) | When `true`, seeds 7 synthetic visits on empty startup and unlocks `/api/visits`, `/api/export.csv`, and `/api/audit-logs` without a token. |
 | `ADMIN_TOKEN` | *(empty)* | Required via `X-Admin-Token` header for admin/export endpoints when `DEMO_MODE=false`. |

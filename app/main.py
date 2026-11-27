@@ -6,12 +6,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from typing import List, Dict, Any
 from datetime import datetime, timezone
 
-from app.config import settings
+from app.config import settings, get_app_today_str
 from app.database import (
     init_db,
     save_visit_record,
     get_all_visits,
     get_flagged_visits,
+    get_due_visits,
     get_all_audit_logs,
     export_visits_to_csv,
 )
@@ -64,6 +65,8 @@ async def health_check():
         "app": "ASHA Bol",
         "version": "0.1.0",
         "demo_mode": settings.demo_mode,
+        "app_timezone": settings.app_timezone,
+        "today_local": get_app_today_str(),
         "services": {
             "speech": "browser_web_speech",
             "extraction": "gemini" if settings.has_gemini_key else "basic_rule_parser",
@@ -131,19 +134,13 @@ async def list_flagged_visits():
 
 @app.get("/api/visits/due", dependencies=[Depends(verify_admin_access)])
 async def list_due_followups():
-    """Returns visits where next_visit_date is today or earlier (requires ADMIN_TOKEN or DEMO_MODE=true)."""
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    all_visits = get_all_visits()
-    due_visits = [
-        v for v in all_visits 
-        if v.get("next_visit_date") and v["next_visit_date"] <= today_str
-    ]
-    return due_visits
+    """Returns visits where next_visit_date is today or earlier in APP_TIMEZONE (requires ADMIN_TOKEN or DEMO_MODE=true)."""
+    return get_due_visits()
 
 @app.get("/api/export.csv", dependencies=[Depends(verify_admin_access)])
 @app.get("/api/visits/export", dependencies=[Depends(verify_admin_access)])
 async def export_csv_endpoint():
-    """Exports all visit records in standard CSV format for HMIS/District reporting."""
+    """Exports all visit records in standard CSV format for offline reporting."""
     csv_content = export_visits_to_csv()
     return Response(
         content=csv_content,
@@ -155,10 +152,18 @@ async def export_csv_endpoint():
 
 @app.post("/api/seed", dependencies=[Depends(verify_admin_access)])
 async def seed_endpoint():
-    """Manually populates realistic synthetic demo records."""
+    """Idempotently populates synthetic demo records when DEMO_MODE=true."""
+    if not settings.demo_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo data seeding is disabled unless DEMO_MODE=true."
+        )
     from app.seed import seed_database
-    count = seed_database(force=True)
-    return {"status": "seeded", "records_seeded": count}
+    count = seed_database(only_if_demo_missing=True)
+    return {
+        "status": "seeded" if count > 0 else "already_seeded",
+        "records_seeded": count
+    }
 
 @app.get("/api/audit-logs", dependencies=[Depends(verify_admin_access)])
 async def list_audit_logs():

@@ -95,7 +95,7 @@
 
         <div class="consent-actions">
           <label class="consent-checkbox-label">
-            <input type="checkbox" id="consent-checkbox">
+            <input type="checkbox" id="consent-checkbox" autocomplete="off">
             <span><strong>Yes, verbal informed consent has been obtained from the beneficiary.</strong></span>
           </label>
           <button id="accept-consent-btn" class="btn btn-primary" disabled>
@@ -328,15 +328,15 @@
         <div class="export-grid">
           <div class="export-box">
             <h3>📥 Export to CSV</h3>
-            <p>Download all recorded visits in standard CSV format for offline reporting and district HMIS upload.</p>
+            <p>Download all recorded visits in standard CSV format for offline reporting.</p>
             <a href="/api/export.csv" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
               <span>📊 Download CSV File</span>
             </a>
           </div>
 
-          <div class="export-box">
+          <div id="seed-box" class="export-box hidden">
             <h3>🌱 Seed Synthetic Demo Data</h3>
-            <p>Populate the database with realistic synthetic sample visits (including flagged high BP and maternal danger cases).</p>
+            <p>Populate the database with realistic synthetic sample visits (including flagged high BP and danger cases).</p>
             <button id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
           </div>
         </div>

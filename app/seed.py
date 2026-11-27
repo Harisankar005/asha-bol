@@ -5,13 +5,14 @@ Dates are calculated dynamically relative to today (at least one overdue, at lea
 All names and data are strictly fictional.
 """
 
-from datetime import datetime, timezone, timedelta
-from typing import List, Dict, Any
+from datetime import datetime, timedelta
+from typing import List, Dict, Any, Optional
+from app.config import get_app_now
 from app.database import init_db, get_connection, save_visit_record
 
-def generate_synthetic_visits() -> List[Dict[str, Any]]:
-    """Generates 7 synthetic visits with dates relative to today."""
-    now = datetime.now(timezone.utc)
+def generate_synthetic_visits(reference_utc: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Generates 7 synthetic visits with dates relative to today in APP_TIMEZONE (default Asia/Kolkata)."""
+    now = get_app_now(reference_utc)
     today_str = now.strftime("%Y-%m-%d")
     overdue_str = (now - timedelta(days=2)).strftime("%Y-%m-%d")
     tomorrow_str = (now + timedelta(days=1)).strftime("%Y-%m-%d")
@@ -177,24 +178,29 @@ def generate_synthetic_visits() -> List[Dict[str, Any]]:
         }
     ]
 
-def seed_database(force: bool = False) -> int:
+def seed_database(force: bool = False, only_if_demo_missing: bool = False, reference_utc: Optional[datetime] = None) -> int:
     """Inserts synthetic demo records into the database with relative dates.
     
     Ensures tables exist first (safe on fresh volume).
-    If force is False, only seeds when visits table is empty (safe on restart).
+    - If only_if_demo_missing is True: checks whether any '(Synthetic)' record exists;
+      if so, does nothing and returns 0 (idempotent button action).
+    - Else if force is False: only seeds when visits table is completely empty (safe on restart).
     Returns number of records seeded.
     """
     init_db()
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM visits")
+    if only_if_demo_missing:
+        cursor.execute("SELECT COUNT(*) FROM visits WHERE beneficiary_name LIKE '%(Synthetic)%'")
+    else:
+        cursor.execute("SELECT COUNT(*) FROM visits")
     count = cursor.fetchone()[0]
     conn.close()
 
-    if count > 0 and not force:
+    if count > 0 and (only_if_demo_missing or not force):
         return 0
 
-    visits = generate_synthetic_visits()
+    visits = generate_synthetic_visits(reference_utc=reference_utc)
     seeded_count = 0
     for visit in visits:
         try:
@@ -206,5 +212,5 @@ def seed_database(force: bool = False) -> int:
     return seeded_count
 
 if __name__ == "__main__":
-    count = seed_database(force=True)
+    count = seed_database(only_if_demo_missing=True)
     print(f"Successfully seeded {count} synthetic records into ASHA Bol database.")
