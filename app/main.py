@@ -1,19 +1,30 @@
 import os
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, status
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
+from typing import List, Dict, Any
+
 from app.config import settings
+from app.database import init_db, save_visit_record, get_all_visits, get_flagged_visits, get_all_audit_logs
+from app.models import ExtractRequest, SaveVisitRequest, ExtractResponse
+from app.extractor import extract_visit_data
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Initialize SQLite database schema on startup
+    init_db()
+    yield
 
 app = FastAPI(
     title="ASHA Bol API",
     description="Voice-first health visit recording prototype for ASHA and Anganwadi workers",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # Static directory path
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
-
-# Mount static assets (CSS, JS)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 @app.get("/health")
@@ -31,6 +42,66 @@ async def health_check():
         },
         "disclaimer": "Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.",
     }
+
+@app.post("/api/extract", response_model=ExtractResponse)
+async def extract_endpoint(payload: ExtractRequest):
+    """Extracts structured fields from spoken/edited note and runs deterministic danger checklist.
+    
+    IMPORTANT: This step is purely analytical. NOTHING is saved to the database here.
+    """
+    if not payload.transcript.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Transcript text cannot be empty."
+        )
+
+    result = extract_visit_data(payload.transcript, payload.language)
+    return result
+
+@app.post("/api/visits", status_code=status.HTTP_201_CREATED)
+async def save_visit_endpoint(payload: SaveVisitRequest):
+    """Saves a visit record ONLY if consent is given and explicitly confirmed by the worker."""
+    if not payload.consent_given:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Consent must be explicitly obtained from the beneficiary before saving."
+        )
+
+    if not payload.confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Visit record must be explicitly reviewed and confirmed before saving."
+        )
+
+    try:
+        visit_id = save_visit_record(payload.model_dump())
+        return {
+            "status": "saved",
+            "id": visit_id,
+            "message": "Visit record successfully confirmed and saved to database.",
+            "consent_given": True,
+            "confirmed": True
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to persist visit: {str(e)}"
+        )
+
+@app.get("/api/visits")
+async def list_visits():
+    """Returns all recorded visits."""
+    return get_all_visits()
+
+@app.get("/api/visits/flagged")
+async def list_flagged_visits():
+    """Returns only visits with active danger flags for supervisor review."""
+    return get_flagged_visits()
+
+@app.get("/api/audit-logs")
+async def list_audit_logs():
+    """Returns immutable audit logs tracking visit creations and consent events."""
+    return get_all_audit_logs()
 
 @app.get("/")
 async def serve_index():

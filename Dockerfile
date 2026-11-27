@@ -15,8 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Create data directory for SQLite persistence
-RUN mkdir -p /app/data
+# Create data directory for SQLite persistence and grant open permissions for Docker volume
+RUN mkdir -p /app/data && chmod -R 777 /app/data
 
 # Copy project files
 COPY . .

@@ -1,0 +1,208 @@
+"""SQLite Database access layer for ASHA Bol.
+
+Manages visits storage and immutable audit logging.
+"""
+import sqlite3
+import json
+import os
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional
+from app.config import settings
+
+def get_db_path() -> str:
+    """Extract file path from sqlite URL or fallback to default data directory."""
+    db_url = settings.database_url
+    if db_url.startswith("sqlite:///"):
+        path = db_url.replace("sqlite:///", "")
+    else:
+        path = "./data/asha_bol.db"
+    
+    # Ensure directory exists
+    dir_name = os.path.dirname(path)
+    if dir_name and not os.path.exists(dir_name):
+        os.makedirs(dir_name, exist_ok=True)
+    return path
+
+def get_connection() -> sqlite3.Connection:
+    """Returns a configured SQLite connection with row_factory set to sqlite3.Row."""
+    conn = sqlite3.connect(get_db_path())
+    conn.row_factory = sqlite3.Row
+    # Enable WAL mode for concurrent read/write performance
+    conn.execute("PRAGMA journal_mode=WAL;")
+    return conn
+
+def init_db():
+    """Initializes tables if they do not exist."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # Table 1: Visits
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS visits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        beneficiary_name TEXT,
+        beneficiary_type TEXT NOT NULL,
+        visit_type TEXT,
+        pregnancy_months INTEGER,
+        bp_systolic INTEGER,
+        bp_diastolic INTEGER,
+        hemoglobin REAL,
+        symptoms_json TEXT NOT NULL DEFAULT '[]',
+        actions_taken_json TEXT NOT NULL DEFAULT '[]',
+        next_visit_date TEXT,
+        raw_transcript TEXT NOT NULL,
+        language TEXT NOT NULL,
+        danger_flags_json TEXT NOT NULL DEFAULT '[]',
+        danger_reasons_json TEXT NOT NULL DEFAULT '[]',
+        consent_given BOOLEAN NOT NULL DEFAULT 0,
+        confirmed BOOLEAN NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    );
+    """)
+
+    # Table 2: Audit Logs
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        visit_id INTEGER,
+        action TEXT NOT NULL,
+        beneficiary_name TEXT,
+        raw_transcript TEXT NOT NULL,
+        parsed_fields_json TEXT NOT NULL,
+        consent_given BOOLEAN NOT NULL,
+        timestamp TEXT NOT NULL,
+        FOREIGN KEY (visit_id) REFERENCES visits(id)
+    );
+    """)
+
+    conn.commit()
+    conn.close()
+
+def save_visit_record(record: Dict[str, Any]) -> int:
+    """Saves a confirmed visit record and creates an audit log entry.
+    
+    Raises ValueError if consent_given or confirmed is False.
+    """
+    if not record.get("consent_given"):
+        raise ValueError("Consent must be explicitly obtained from the beneficiary before saving.")
+    if not record.get("confirmed"):
+        raise ValueError("Visit record must be explicitly reviewed and confirmed before saving.")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    created_at = record.get("created_at") or datetime.now(timezone.utc).isoformat()
+    
+    symptoms = record.get("symptoms") or []
+    actions_taken = record.get("actions_taken") or []
+    danger_flags = record.get("danger_flags") or []
+    danger_reasons = record.get("danger_reasons") or []
+
+    cursor.execute("""
+    INSERT INTO visits (
+        beneficiary_name,
+        beneficiary_type,
+        visit_type,
+        pregnancy_months,
+        bp_systolic,
+        bp_diastolic,
+        hemoglobin,
+        symptoms_json,
+        actions_taken_json,
+        next_visit_date,
+        raw_transcript,
+        language,
+        danger_flags_json,
+        danger_reasons_json,
+        consent_given,
+        confirmed,
+        created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        record.get("beneficiary_name", "").strip(),
+        record.get("beneficiary_type", "other"),
+        record.get("visit_type", ""),
+        record.get("pregnancy_months"),
+        record.get("bp_systolic"),
+        record.get("bp_diastolic"),
+        record.get("hemoglobin"),
+        json.dumps(symptoms, ensure_ascii=False),
+        json.dumps(actions_taken, ensure_ascii=False),
+        record.get("next_visit_date"),
+        record.get("raw_transcript", "").strip(),
+        record.get("language", "hi-IN"),
+        json.dumps(danger_flags, ensure_ascii=False),
+        json.dumps(danger_reasons, ensure_ascii=False),
+        1 if record.get("consent_given") else 0,
+        1 if record.get("confirmed") else 0,
+        created_at
+    ))
+
+    visit_id = cursor.lastrowid
+
+    # Create audit log
+    parsed_summary = {
+        "beneficiary_type": record.get("beneficiary_type"),
+        "bp": f"{record.get('bp_systolic')}/{record.get('bp_diastolic')}" if record.get('bp_systolic') else None,
+        "hemoglobin": record.get("hemoglobin"),
+        "danger_flags": danger_flags,
+        "actions_taken": actions_taken
+    }
+
+    cursor.execute("""
+    INSERT INTO audit_logs (
+        visit_id,
+        action,
+        beneficiary_name,
+        raw_transcript,
+        parsed_fields_json,
+        consent_given,
+        timestamp
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        visit_id,
+        "VISIT_RECORD_CONFIRMED_AND_SAVED",
+        record.get("beneficiary_name", ""),
+        record.get("raw_transcript", ""),
+        json.dumps(parsed_summary, ensure_ascii=False),
+        1 if record.get("consent_given") else 0,
+        created_at
+    ))
+
+    conn.commit()
+    conn.close()
+    return visit_id
+
+def get_all_visits() -> List[Dict[str, Any]]:
+    """Returns all visits ordered by created_at descending."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM visits ORDER BY id DESC")
+    rows = cursor.fetchall()
+    
+    results = []
+    for r in rows:
+        item = dict(r)
+        item["symptoms"] = json.loads(item.get("symptoms_json") or "[]")
+        item["actions_taken"] = json.loads(item.get("actions_taken_json") or "[]")
+        item["danger_flags"] = json.loads(item.get("danger_flags_json") or "[]")
+        item["danger_reasons"] = json.loads(item.get("danger_reasons_json") or "[]")
+        item["has_danger_signs"] = len(item["danger_flags"]) > 0
+        results.append(item)
+    conn.close()
+    return results
+
+def get_flagged_visits() -> List[Dict[str, Any]]:
+    """Returns only visits with active danger flags."""
+    all_visits = get_all_visits()
+    return [v for v in all_visits if v["has_danger_signs"]]
+
+def get_all_audit_logs() -> List[Dict[str, Any]]:
+    """Returns all audit logs ordered by id DESC."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM audit_logs ORDER BY id DESC")
+    rows = cursor.fetchall()
+    results = [dict(r) for r in rows]
+    conn.close()
+    return results
