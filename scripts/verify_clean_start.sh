@@ -1,32 +1,41 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # ASHA Bol - Clean Clone & Container Startup Verification Script
-# Clones current repository into a temporary directory, launches via
-# 'docker compose up -d' with NO .env file, verifies /health and / endpoints,
-# and cleans up.
+#
+# Usage:
+#   bash scripts/verify_clean_start.sh [REPO_URL]
+#
+# Example with GitHub URL:
+#   bash scripts/verify_clean_start.sh https://github.com/<your-username>/asha-bol.git
+#
+# Defaults to cloning the local repository path if no REPO_URL argument is passed.
 # ==============================================================================
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_REPO="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_URL="${1:-${ROOT_REPO}}"
 TEMP_DIR="$(mktemp -d -t asha_bol_verify_XXXXXX)"
 
 echo "==> [1/6] Created temporary directory: ${TEMP_DIR}"
+echo "==> Source repository: ${REPO_URL}"
 
 cleanup() {
     echo "==> [6/6] Cleaning up and stopping containers..."
-    if [ -d "${TEMP_DIR}" ]; then
-        cd "${TEMP_DIR}" || true
+    if [ -d "${TEMP_DIR}/asha-bol" ]; then
+        cd "${TEMP_DIR}/asha-bol" || true
         docker compose down -v --remove-orphans || true
+    fi
+    if [ -d "${TEMP_DIR}" ]; then
         rm -rf "${TEMP_DIR}"
     fi
     echo "==> Done. Clean clone test finished."
 }
 trap cleanup EXIT INT TERM
 
-echo "==> [2/6] Copying repository to temp directory (no .env)..."
-git clone "${ROOT_REPO}" "${TEMP_DIR}/asha-bol"
+echo "==> [2/6] Cloning repository into temp directory (no .env)..."
+git clone "${REPO_URL}" "${TEMP_DIR}/asha-bol"
 cd "${TEMP_DIR}/asha-bol"
 
 # Ensure NO .env file exists in the directory
