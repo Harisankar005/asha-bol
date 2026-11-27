@@ -19,25 +19,25 @@ from app.danger_rules import (
 )
 
 def test_high_blood_pressure_boundary():
-    """Rule 1: Blood pressure threshold tests (boundary cases: 139/89 vs 140/90)."""
+    """Rule 1: Blood pressure threshold tests (boundary cases: 139/89 vs 140/90, 118/76, 130/90)."""
     rule = HighBloodPressureRule()
 
-    # Normal below boundary: 139/89 mmHg
+    # Normal baseline: 118/76 mmHg -> no flag
+    assert rule.evaluate({"bp_systolic": 118, "bp_diastolic": 76}) is False
+
+    # Just below boundary: 139/89 mmHg -> no flag
     assert rule.evaluate({"bp_systolic": 139, "bp_diastolic": 89}) is False
 
-    # Systolic boundary hit: 140/90 mmHg (threshold)
-    assert rule.evaluate({"bp_systolic": 140, "bp_diastolic": 90}) is True
+    # Diastolic at threshold: 130/90 mmHg -> flags!
+    assert rule.evaluate({"bp_systolic": 130, "bp_diastolic": 90}) is True
 
-    # Systolic boundary hit: 140/85 mmHg
+    # Systolic boundary hit: 140/85 mmHg -> flags!
     assert rule.evaluate({"bp_systolic": 140, "bp_diastolic": 85}) is True
 
-    # Diastolic high above threshold: 135/95 mmHg
-    assert rule.evaluate({"bp_systolic": 135, "bp_diastolic": 95}) is True
+    # Both at threshold: 140/90 mmHg -> flags!
+    assert rule.evaluate({"bp_systolic": 140, "bp_diastolic": 90}) is True
 
-    # Normal ANC note from brief: 130/90 mmHg
-    assert rule.evaluate({"bp_systolic": 130, "bp_diastolic": 90}) is False
-
-    # Overt severe hypertension: 150/100 mmHg
+    # Severe hypertension: 150/100 mmHg -> flags!
     assert rule.evaluate({"bp_systolic": 150, "bp_diastolic": 100}) is True
 
     # Missing vitals

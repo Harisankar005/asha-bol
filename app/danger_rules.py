@@ -33,12 +33,13 @@ class DangerSignRule:
 class HighBloodPressureRule(DangerSignRule):
     """Rule 1: Blood pressure at or above 140/90 mmHg.
     
-    Triggers if systolic >= 140 OR diastolic > 90.
+    Triggers if systolic >= 140 OR diastolic >= 90.
     Boundary verification:
-      - 139/89: False (normal vitals)
-      - 140/90: True (systolic at boundary)
-      - 130/90: False (normal ANC note)
-      - 150/100: True (hypertensive emergency)
+      - 118/76: False (normal vitals)
+      - 139/89: False (just below threshold)
+      - 140/90: True (at threshold)
+      - 130/90: True (diastolic at threshold)
+      - 150/100: True (severe hypertension)
     """
     def __init__(self):
         super().__init__(
@@ -57,7 +58,7 @@ class HighBloodPressureRule(DangerSignRule):
 
         if systolic is not None and systolic >= BP_SYSTOLIC_DANGER_THRESHOLD:
             return True
-        if diastolic is not None and diastolic > BP_DIASTOLIC_DANGER_THRESHOLD:
+        if diastolic is not None and diastolic >= BP_DIASTOLIC_DANGER_THRESHOLD:
             return True
         return False
 

@@ -28,4 +28,5 @@ def test_main_screen_loads():
     response = client.get("/")
     assert response.status_code == 200
     assert "ASHA Bol" in response.text
-    assert "Voice Note Recording" in response.text
+    assert "Beneficiary Informed Consent" in response.text
+    assert "Spoken Visit Note" in response.text

@@ -48,3 +48,36 @@ def test_no_name_remains_empty():
     }
     restored = restore_extracted_name(extracted, mapping)
     assert restored["beneficiary_name"] == ""
+
+def test_deidentify_hindi_devanagari_name():
+    """Verify Devanagari Hindi name is de-identified and restored."""
+    text = "सुनीता, 8 महीने गर्भवती, बीपी 118/76"
+    deidentified, mapping = deidentify_transcript(text)
+    assert "सुनीता" not in deidentified
+    assert "[BENEFICIARY_NAME]" in deidentified
+    assert mapping["original_name"] == "सुनीता"
+
+    restored = restore_extracted_name({"beneficiary_name": "[BENEFICIARY_NAME]"}, mapping)
+    assert restored["beneficiary_name"] == "सुनीता"
+
+def test_deidentify_malayalam_name():
+    """Verify Malayalam script name is de-identified and restored."""
+    text = "സുനിത, 8 മാസം ഗർഭം, രക്തസമ്മർദ്ദം 118/76"
+    deidentified, mapping = deidentify_transcript(text)
+    assert "സുനിത" not in deidentified
+    assert "[BENEFICIARY_NAME]" in deidentified
+    assert mapping["original_name"] == "സുനിത"
+
+    restored = restore_extracted_name({"beneficiary_name": "[BENEFICIARY_NAME]"}, mapping)
+    assert restored["beneficiary_name"] == "സുനിത"
+
+def test_deidentify_tamil_name():
+    """Verify Tamil script name is de-identified and restored."""
+    text = "கவிதா, 8 மாதம் கர்ப்பம், ரத்த அழுத்தம் 118/76"
+    deidentified, mapping = deidentify_transcript(text)
+    assert "கவிதா" not in deidentified
+    assert "[BENEFICIARY_NAME]" in deidentified
+    assert mapping["original_name"] == "கவிதா"
+
+    restored = restore_extracted_name({"beneficiary_name": "[BENEFICIARY_NAME]"}, mapping)
+    assert restored["beneficiary_name"] == "கவிதா"

@@ -8,6 +8,11 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
 </head>
 <body>
+  <!-- Top Demo / Synthetic Data Banner -->
+  <div class="synthetic-notice-banner">
+    🔒 <strong>Demo only:</strong> synthetic data, do not enter real patient information.
+  </div>
+
   <header class="app-header">
     <div class="header-content">
       <div class="logo-area">
@@ -18,7 +23,7 @@
         </div>
       </div>
       <div class="header-badges">
-        <span id="service-badge" class="badge badge-warning">Loading services...</span>
+        <span id="service-badge" class="badge badge-warning">Connecting services...</span>
         <span id="network-badge" class="badge badge-success">Online</span>
       </div>
     </div>
@@ -27,7 +32,7 @@
   <!-- Mandatory clinical disclaimer -->
   <div class="disclaimer-banner">
     <span class="warning-icon">⚠️</span>
-    <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose. Synthetic data only.</span>
+    <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.</span>
   </div>
 
   <!-- Navigation bar -->
@@ -42,20 +47,78 @@
       <span class="tab-icon">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
     </button>
     <button class="nav-tab" data-tab="export-tab">
-      <span class="tab-icon">📊</span> 4. Export & Tools
+      <span class="tab-icon">📊</span> 4. Export & Data
     </button>
   </nav>
 
   <main class="main-container">
-    <!-- SECTION 1: RECORD VISIT -->
+    <!-- SYSTEM ERROR ALERTS (Permission / Unsupported / Offline) -->
+    <div id="offline-alert" class="alert alert-warning hidden">
+      📡 <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition may be paused, but you can type/edit notes and deterministic parsing remains fully functional locally.
+    </div>
+
+    <div id="permission-alert" class="alert alert-danger hidden">
+      🎤 <strong>Microphone Permission Denied:</strong> Please click the camera/microphone icon in your browser address bar and select "Allow" to enable voice recording. You can also type notes manually in the box below.
+    </div>
+
+    <div id="browser-warning" class="alert alert-warning hidden">
+      🌐 <strong>Browser Speech Notice:</strong> Your browser does not support the Web Speech API natively. Please open in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for speech recognition, or enter text in the box below.
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast-message" class="toast hidden"></div>
+
+    <!-- SECTION 1: RECORD VISIT TAB -->
     <section id="record-tab" class="tab-pane active">
-      <div class="card">
-        <h2>Voice Note Recording</h2>
-        <p class="section-desc">Speak naturally in your preferred language about the beneficiary, their vitals, and actions taken.</p>
+
+      <!-- STEP 1A: BENEFICIARY CONSENT NOTICE SCREEN -->
+      <div id="consent-screen" class="card consent-card">
+        <div class="consent-header">
+          <span class="consent-icon">📋</span>
+          <div>
+            <h2>Step 1: Beneficiary Informed Consent</h2>
+            <p class="section-desc">Before recording any field visit, obtain and document verbal consent.</p>
+          </div>
+        </div>
+
+        <div class="consent-box">
+          <p class="consent-text-en">
+            <strong>Mandatory Health Worker Declaration:</strong><br>
+            "I have explained to the beneficiary that their health notes and vitals will be recorded digitally using ASHA Bol to assist in their ongoing care, track immunization/ANC visits, and alert health supervisors in case of danger signs. The beneficiary has given verbal consent to proceed."
+          </p>
+          <div class="consent-translations">
+            <p><strong>हिन्दी:</strong> मैंने लाभार्थी को समझाया है कि उनकी जानकारी स्वास्थ्य देखभाल के लिए डिजिटल रूप से दर्ज की जा रही है और उन्होंने सहमति दी है।</p>
+            <p><strong>മലയാളം:</strong> ആരോഗ്യ പരിപാലനത്തിനായി വിവരങ്ങൾ ഡിജിറ്റലായി രേഖപ്പെടുത്തുന്നതിന് ഗുണഭോക്താവ് വാക്കാലുള്ള സമ്മതം നൽകിയിട്ടുണ്ട്.</p>
+            <p><strong>தமிழ்:</strong> சுகாதார பராமரிப்புக்காக தகவல்கள் பதிவு செய்யப்படுவதை பயனாளியிடம் விளக்கி வாய்மொழி ஒப்புதல் பெறப்பட்டது.</p>
+          </div>
+        </div>
+
+        <div class="consent-actions">
+          <label class="consent-checkbox-label">
+            <input type="checkbox" id="consent-checkbox">
+            <span><strong>Yes, verbal informed consent has been obtained from the beneficiary.</strong></span>
+          </label>
+          <button id="accept-consent-btn" class="btn btn-primary" disabled>
+            <span>Proceed to Voice Recording 🎙️</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 1B: VOICE RECORDING SCREEN (Shown after consent accepted) -->
+      <div id="recording-screen" class="card hidden">
+        <div class="screen-title-row">
+          <div>
+            <h2>Step 2: Spoken Visit Note</h2>
+            <p class="section-desc">Speak naturally in your preferred language about the visit, vitals, symptoms, and actions.</p>
+          </div>
+          <button id="reset-consent-btn" class="btn btn-sm btn-secondary" title="Reset beneficiary consent">
+            🔒 Consent Verified (Reset)
+          </button>
+        </div>
 
         <!-- Language selection -->
         <div class="form-row language-row">
-          <label for="language-select"><strong>Select Spoken Language:</strong></label>
+          <label for="language-select"><strong>Spoken Language:</strong></label>
           <select id="language-select" class="form-control">
             <option value="hi-IN" selected>Hindi (हिन्दी - hi-IN)</option>
             <option value="ml-IN">Malayalam (മലയാളം - ml-IN)</option>
@@ -67,7 +130,7 @@
         <!-- Sample Utterance Quick Load -->
         <div class="sample-utterances">
           <span class="sample-label">Quick Test Prompts:</span>
-          <button type="button" class="btn-chip" data-sample="Sunita, 8 months pregnant, BP 130 by 90, iron tablets given, next visit in two weeks" data-lang="en-IN">Normal ANC (English)</button>
+          <button type="button" class="btn-chip" data-sample="Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks" data-lang="en-IN">Normal ANC (BP 118/76)</button>
           <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP & Danger Sign (Hindi)</button>
           <button type="button" class="btn-chip" data-sample="Newborn child Priya has fever 102 degrees, breast feeding well, paracetamol syrup advised" data-lang="en-IN">Newborn Fever</button>
           <button type="button" class="btn-chip chip-warning" data-sample="BP 120 by 80, 5 months pregnant, calcium tablets provided" data-lang="en-IN">Missing Name Test</button>
@@ -81,20 +144,15 @@
             </div>
             <span id="mic-status-label" class="mic-label">Click to Start Speaking</span>
           </button>
-          <div id="mic-pulse" class="pulse-indicator hidden"></div>
-        </div>
-
-        <div id="browser-warning" class="alert alert-warning hidden">
-          <strong>Browser Speech Notice:</strong> Your browser does not support Speech Recognition natively. You can still type or paste text into the box below and test extraction. (Google Chrome/Edge recommended for live mic).
         </div>
 
         <!-- Live transcript box -->
         <div class="transcript-section">
           <div class="section-header">
-            <label for="transcript-input"><strong>Transcript (Live Spoken / Editable):</strong></label>
-            <span class="hint-text">You can edit or correct the transcript before parsing</span>
+            <label for="transcript-input"><strong>Transcript (Live Spoken / Fully Editable):</strong></label>
+            <span class="hint-text">You can edit or add details to the transcript anytime before parsing</span>
           </div>
-          <textarea id="transcript-input" rows="4" class="form-control" placeholder="Spoken words will appear here in real time. You can also type or edit this text anytime..."></textarea>
+          <textarea id="transcript-input" rows="4" class="form-control" placeholder="Spoken words will appear here in real time. You can also type or edit this text directly..."></textarea>
           
           <div class="action-buttons">
             <button id="clear-btn" class="btn btn-secondary">Clear</button>
@@ -105,16 +163,18 @@
         </div>
       </div>
 
-      <!-- SECTION 2: REVIEW & CONFIRM CARD (Shown after parsing) -->
+      <!-- STEP 1C: REVIEW & CONFIRM CARD (Shown after parsing) -->
       <div id="review-card" class="card review-card hidden">
         <div class="review-header">
-          <h2>Review & Confirm Visit Record</h2>
-          <span class="badge badge-info" id="parser-type-badge">Parser: Basic</span>
+          <div>
+            <h2>Step 3: Review & Confirm Visit Record</h2>
+            <p class="section-desc">Review extracted fields and verify danger signs. <strong>Nothing is saved until you click Confirm.</strong></p>
+          </div>
+          <div class="header-badges">
+            <span class="badge badge-info" id="parser-type-badge">Parser: Basic</span>
+            <span class="badge badge-success" id="privacy-badge">PII De-identified</span>
+          </div>
         </div>
-        
-        <p class="alert alert-info">
-          Please verify all fields extracted below. <strong>Nothing is saved until you click Confirm.</strong> If any vitals or fields are missing, enter them below.
-        </p>
 
         <!-- Danger Signs Alert Banner -->
         <div id="danger-banner" class="danger-banner hidden">
@@ -123,14 +183,14 @@
             <h3>CRITICAL DANGER SIGNS DETECTED</h3>
           </div>
           <ul id="danger-list" class="danger-list"></ul>
-          <p class="danger-action-note">Immediate referral / supervisor notification advised according to national protocols.</p>
+          <p class="danger-action-note">Immediate Primary Health Centre (PHC) / Supervisor referral required according to national protocols.</p>
         </div>
 
         <!-- Extracted form fields -->
         <form id="review-form" class="review-grid">
           <div class="form-group">
             <label for="field-name">Beneficiary Name *</label>
-            <input type="text" id="field-name" class="form-control" placeholder="(Required - enter if missing)">
+            <input type="text" id="field-name" class="form-control" placeholder="(Required - enter if missing in audio)">
           </div>
 
           <div class="form-group">
@@ -150,22 +210,22 @@
 
           <div class="form-group">
             <label for="field-pregnancy-months">Pregnancy Months (if pregnant)</label>
-            <input type="number" id="field-pregnancy-months" class="form-control" min="1" max="9" placeholder="e.g. 8">
+            <input type="number" id="field-pregnancy-months" class="form-control" min="1" max="10" placeholder="e.g. 8">
           </div>
 
           <div class="form-group">
             <label for="field-bp-systolic">BP Systolic (mmHg)</label>
-            <input type="number" id="field-bp-systolic" class="form-control" placeholder="e.g. 120">
+            <input type="number" id="field-bp-systolic" class="form-control" placeholder="e.g. 118">
           </div>
 
           <div class="form-group">
             <label for="field-bp-diastolic">BP Diastolic (mmHg)</label>
-            <input type="number" id="field-bp-diastolic" class="form-control" placeholder="e.g. 80">
+            <input type="number" id="field-bp-diastolic" class="form-control" placeholder="e.g. 76">
           </div>
 
           <div class="form-group">
             <label for="field-hemoglobin">Hemoglobin (g/dL)</label>
-            <input type="number" step="0.1" id="field-hemoglobin" class="form-control" placeholder="e.g. 11.0">
+            <input type="number" step="0.1" id="field-hemoglobin" class="form-control" placeholder="e.g. 11.5">
           </div>
 
           <div class="form-group">
@@ -190,7 +250,7 @@
         </form>
 
         <div class="review-actions">
-          <button id="cancel-review-btn" class="btn btn-secondary">Cancel / Edit Voice Note</button>
+          <button id="cancel-review-btn" class="btn btn-secondary">Edit Voice Note</button>
           <button id="confirm-save-btn" class="btn btn-success">
             <span>✅ Confirm & Save Visit Record</span>
           </button>
@@ -204,7 +264,7 @@
         <div class="section-header">
           <div>
             <h2>Saved Visit Records</h2>
-            <p class="section-desc">All confirmed community visits recorded during field rounds.</p>
+            <p class="section-desc">Confirmed community visits stored in the local SQLite database.</p>
           </div>
           <button id="refresh-visits-btn" class="btn btn-sm btn-secondary">🔄 Refresh</button>
         </div>
@@ -217,13 +277,13 @@
                 <th>Type</th>
                 <th>Vitals (BP / Hb)</th>
                 <th>Symptoms & Actions</th>
-                <th>Status</th>
+                <th>Danger Signs</th>
                 <th>Next Visit</th>
               </tr>
             </thead>
             <tbody id="visits-tbody">
               <tr>
-                <td colspan="7" class="text-center">No visits recorded yet. Speak a note to add one.</td>
+                <td colspan="7" class="text-center">Loading visits...</td>
               </tr>
             </tbody>
           </table>
@@ -237,7 +297,7 @@
         <div class="section-header">
           <div>
             <h2>🚨 Flagged Danger Cases (Supervisor / MO Review)</h2>
-            <p class="section-desc">High-risk cases requiring urgent medical officer referral or immediate follow-up.</p>
+            <p class="section-desc">High-risk cases requiring urgent primary health centre referral or follow-up.</p>
           </div>
           <span class="badge badge-danger" id="flagged-badge-count">0 Cases Flagged</span>
         </div>
@@ -257,14 +317,14 @@
           <div class="export-box">
             <h3>📥 Export to CSV</h3>
             <p>Download all recorded visits in standard CSV format for offline reporting and district HMIS upload.</p>
-            <a href="/api/visits/export" class="btn btn-primary" download="asha_bol_visits.csv">
+            <a href="/api/visits/export" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
               <span>📊 Download CSV File</span>
             </a>
           </div>
 
           <div class="export-box">
             <h3>🌱 Seed Synthetic Demo Data</h3>
-            <p>Populate the database with 4 realistic synthetic sample visits (including flagged high BP and maternal danger cases).</p>
+            <p>Populate the database with realistic synthetic sample visits (including flagged high BP and maternal danger cases).</p>
             <button id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
           </div>
         </div>

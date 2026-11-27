@@ -19,7 +19,7 @@ def setup_clean_db():
 def test_extract_endpoint_does_not_save():
     """Verify POST /api/extract extracts fields and flags but saves NOTHING to the database."""
     payload = {
-        "transcript": "Sunita, 8 months pregnant, BP 130 by 90, iron tablets given, next visit in two weeks",
+        "transcript": "Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks",
         "language": "en-IN"
     }
     response = client.post("/api/extract", json=payload)
@@ -30,7 +30,9 @@ def test_extract_endpoint_does_not_save():
     assert "danger_flags" in data
     assert "engine" in data
 
-    # Verify database has ZERO visits
+    # Verify database has ZERO visits (with DEMO_MODE=true for testing)
+    from app.config import settings
+    settings.demo_mode = True
     visits_res = client.get("/api/visits")
     assert visits_res.status_code == 200
     assert len(visits_res.json()) == 0
@@ -46,8 +48,8 @@ def test_save_visit_requires_consent():
         "beneficiary_name": "Sunita",
         "beneficiary_type": "pregnant woman",
         "pregnancy_months": 8,
-        "bp_systolic": 130,
-        "bp_diastolic": 90,
+        "bp_systolic": 118,
+        "bp_diastolic": 76,
         "raw_transcript": "Sunita, 8 months pregnant",
         "consent_given": False,  # No consent!
         "confirmed": True
@@ -98,7 +100,9 @@ def test_save_visit_success_and_audit_logging():
     visit_id = save_data["id"]
     assert visit_id > 0
 
-    # Retrieve all visits
+    # Retrieve all visits (with DEMO_MODE=true)
+    from app.config import settings
+    settings.demo_mode = True
     visits_res = client.get("/api/visits")
     visits = visits_res.json()
     assert len(visits) == 1
@@ -120,3 +124,33 @@ def test_save_visit_success_and_audit_logging():
     assert logs[0]["beneficiary_name"] == "Radha"
     assert logs[0]["consent_given"] == 1
     assert "Radha ka BP" in logs[0]["raw_transcript"]
+
+def test_admin_token_authorization_enforcement():
+    """Verify GET /api/visits and /api/audit-logs are protected when DEMO_MODE=false."""
+    from app.config import settings
+    settings.demo_mode = False
+    settings.admin_token = "secret-asha-token-2026"
+
+    # 1. Unauthenticated request -> 403 Forbidden
+    unauth_visits = client.get("/api/visits")
+    assert unauth_visits.status_code == 403
+    assert "Access restricted" in unauth_visits.json()["detail"]
+
+    unauth_audit = client.get("/api/audit-logs")
+    assert unauth_audit.status_code == 403
+
+    # 2. Invalid token -> 403 Forbidden
+    invalid_res = client.get("/api/visits", headers={"X-Admin-Token": "wrong-token"})
+    assert invalid_res.status_code == 403
+
+    # 3. Valid token -> 200 OK
+    valid_res = client.get("/api/visits", headers={"X-Admin-Token": "secret-asha-token-2026"})
+    assert valid_res.status_code == 200
+
+    valid_audit = client.get("/api/audit-logs", headers={"X-Admin-Token": "secret-asha-token-2026"})
+    assert valid_audit.status_code == 200
+
+    # 4. Switch back to DEMO_MODE=true -> 200 OK without token
+    settings.demo_mode = True
+    demo_res = client.get("/api/visits")
+    assert demo_res.status_code == 200

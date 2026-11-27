@@ -1,6 +1,6 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status, Request, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from typing import List, Dict, Any
@@ -9,6 +9,22 @@ from app.config import settings
 from app.database import init_db, save_visit_record, get_all_visits, get_flagged_visits, get_all_audit_logs
 from app.models import ExtractRequest, SaveVisitRequest, ExtractResponse
 from app.extractor import extract_visit_data
+
+def verify_admin_access(request: Request):
+    """Enforces admin token check unless DEMO_MODE=true is configured."""
+    if settings.demo_mode:
+        return True
+
+    token = request.headers.get("x-admin-token") or request.headers.get("authorization")
+    if token and token.startswith("Bearer "):
+        token = token.replace("Bearer ", "").strip()
+
+    if not settings.admin_token or token != settings.admin_token:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access restricted: Valid X-Admin-Token required or DEMO_MODE must be enabled."
+        )
+    return True
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -35,12 +51,15 @@ async def health_check():
         "status": "healthy",
         "app": "ASHA Bol",
         "version": "0.1.0",
+        "demo_mode": settings.demo_mode,
         "services": {
             "speech": "browser_web_speech",
             "extraction": "gemini" if settings.has_gemini_key else "basic_rule_parser",
             "gemini_configured": settings.has_gemini_key,
+            "gemini_model": settings.gemini_model,
         },
         "disclaimer": "Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.",
+        "synthetic_notice": "Demo only: synthetic data, do not enter real patient information.",
     }
 
 @app.post("/api/extract", response_model=ExtractResponse)
@@ -88,19 +107,19 @@ async def save_visit_endpoint(payload: SaveVisitRequest):
             detail=f"Failed to persist visit: {str(e)}"
         )
 
-@app.get("/api/visits")
+@app.get("/api/visits", dependencies=[Depends(verify_admin_access)])
 async def list_visits():
-    """Returns all recorded visits."""
+    """Returns all recorded visits (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_all_visits()
 
-@app.get("/api/visits/flagged")
+@app.get("/api/visits/flagged", dependencies=[Depends(verify_admin_access)])
 async def list_flagged_visits():
-    """Returns only visits with active danger flags for supervisor review."""
+    """Returns only visits with active danger flags for supervisor review (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_flagged_visits()
 
-@app.get("/api/audit-logs")
+@app.get("/api/audit-logs", dependencies=[Depends(verify_admin_access)])
 async def list_audit_logs():
-    """Returns immutable audit logs tracking visit creations and consent events."""
+    """Returns immutable audit logs tracking visit creations and consent events (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_all_audit_logs()
 
 @app.get("/")

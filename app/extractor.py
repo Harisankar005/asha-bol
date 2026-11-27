@@ -270,7 +270,7 @@ def parse_with_gemini(transcript: str, language: str = "hi-IN") -> Dict[str, Any
     )
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model=settings.gemini_model,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",

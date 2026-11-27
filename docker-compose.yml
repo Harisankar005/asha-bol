@@ -7,7 +7,10 @@ services:
     environment:
       - PORT=3000
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
       - DATABASE_URL=sqlite:///./data/asha_bol.db
+      - DEMO_MODE=${DEMO_MODE:-true}
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-}
     volumes:
       - asha_data:/app/data
     restart: unless-stopped

@@ -36,6 +36,17 @@ body {
   min-height: 100vh;
 }
 
+/* Top Synthetic Data Banner */
+.synthetic-notice-banner {
+  background: #1e1b4b;
+  color: #c7d2fe;
+  text-align: center;
+  padding: 0.4rem 1rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid #312e81;
+}
+
 /* Header */
 .app-header {
   background: #0f172a;
@@ -432,6 +443,104 @@ body {
 .btn-danger {
   background: var(--danger);
   color: #ffffff;
+}
+
+/* Consent Screen */
+.consent-card {
+  border-left: 6px solid var(--primary);
+}
+
+.consent-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.consent-icon {
+  font-size: 2rem;
+}
+
+.consent-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.consent-text-en {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: #1e293b;
+  margin-bottom: 1rem;
+}
+
+.consent-translations {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.75rem;
+  font-size: 0.85rem;
+  color: #475569;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.consent-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.consent-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.consent-checkbox-label input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+.screen-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  background: #0f172a;
+  color: #fff;
+  padding: 0.85rem 1.4rem;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.95rem;
+  font-weight: 600;
+  z-index: 9999;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast-success {
+  background: #166534;
+  border-left: 5px solid #22c55e;
+}
+
+.toast-error {
+  background: #991b1b;
+  border-left: 5px solid #ef4444;
 }
 
 /* Review Card & Grid */

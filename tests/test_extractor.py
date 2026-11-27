@@ -3,19 +3,19 @@ import pytest
 from app.extractor import parse_rule_based, extract_visit_data
 
 def test_utterance_1_normal_anc_english():
-    """Utterance 1: Sunita, 8 months pregnant, BP 130 by 90, iron tablets given, next visit in two weeks."""
-    text = "Sunita, 8 months pregnant, BP 130 by 90, iron tablets given, next visit in two weeks"
+    """Utterance 1: Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks."""
+    text = "Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks"
     result = extract_visit_data(text, "en-IN")
     extracted = result["extracted"]
 
     assert extracted["beneficiary_name"] == "Sunita"
     assert extracted["beneficiary_type"] == "pregnant woman"
     assert extracted["pregnancy_months"] == 8
-    assert extracted["bp_systolic"] == 130
-    assert extracted["bp_diastolic"] == 90
+    assert extracted["bp_systolic"] == 118
+    assert extracted["bp_diastolic"] == 76
     assert any("iron" in a.lower() for a in extracted["actions_taken"])
     assert extracted["next_visit_date"] is not None
-    assert len(result["danger_flags"]) == 0  # No danger flags for 130/90 systolic < 140 and diastolic <= 90 (wait: diastolic is 90!)
+    assert len(result["danger_flags"]) == 0  # Normal vitals: no danger flags
 
 def test_utterance_2_high_bp_danger_sign_hindi():
     """Utterance 2: Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai (Must flag)."""
@@ -79,3 +79,28 @@ def test_malayalam_and_tamil_parsing():
     assert ta_result["extracted"]["beneficiary_name"] == "Kavitha"
     assert ta_result["extracted"]["bp_systolic"] == 145
     assert any("Hypertensive" in f for f in ta_result["danger_flags"])
+
+def test_gemini_timeout_or_error_falls_back_to_rule_parser():
+    """Verify that if Gemini raises an error or times out, fallback parser is used and engine reported."""
+    from unittest.mock import patch
+    from app.config import settings
+    
+    original_key = settings.gemini_api_key
+    settings.gemini_api_key = "mock_api_key_test"
+
+    text = "Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai"
+
+    try:
+        # Mock parse_with_gemini to simulate a network timeout
+        with patch("app.extractor.parse_with_gemini", side_effect=TimeoutError("Gemini API call timed out after 10s")):
+            result = extract_visit_data(text, "hi-IN")
+            
+            # Must report engine as basic_rule_parser
+            assert result["engine"] == "basic_rule_parser"
+            # Extracted data must still be correct via fallback
+            assert result["extracted"]["beneficiary_name"] == "Radha"
+            assert result["extracted"]["bp_systolic"] == 150
+            assert result["extracted"]["bp_diastolic"] == 100
+            assert len(result["danger_flags"]) >= 2
+    finally:
+        settings.gemini_api_key = original_key
