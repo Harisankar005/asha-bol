@@ -408,14 +408,18 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // -------------------------------------------------------------
-  // 10. Load Saved Visits & Flagged Cases
+  // 10. Load Saved Visits, Due Follow-ups & Flagged Cases
   // -------------------------------------------------------------
+  const dueFollowupsCard = document.getElementById('due-followups-card');
+  const dueBadgeCount = document.getElementById('due-badge-count');
+  const dueListContainer = document.getElementById('due-list-container');
+
   async function loadVisits() {
     try {
       const res = await fetch('/api/visits');
       if (!res.ok) {
         if (res.status === 403) {
-          visitsTbody.innerHTML = `<tr><td colspan="7" class="text-center">Access restricted: Admin token required or DEMO_MODE must be enabled.</td></tr>`;
+          visitsTbody.innerHTML = `<tr><td colspan="6" class="text-center">Access restricted: Admin token required or DEMO_MODE must be enabled.</td></tr>`;
           return;
         }
         throw new Error('Failed to load visits');
@@ -423,48 +427,133 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const visits = await res.json();
       renderVisitsTable(visits);
+      renderDueFollowups(visits);
       renderFlaggedCases(visits);
     } catch (err) {
       console.warn('Could not load visits:', err);
     }
   }
 
+  function renderDueFollowups(visits) {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const dueVisits = visits.filter(v => v.next_visit_date && v.next_visit_date <= todayStr);
+    
+    if (!dueFollowupsCard) return;
+
+    if (dueVisits.length === 0) {
+      dueFollowupsCard.classList.add('hidden');
+      return;
+    }
+
+    dueFollowupsCard.classList.remove('hidden');
+    dueBadgeCount.textContent = dueVisits.length;
+    dueListContainer.innerHTML = '';
+
+    dueVisits.forEach(v => {
+      const isOverdue = v.next_visit_date < todayStr;
+      const tagClass = isOverdue ? 'due-tag-overdue' : 'due-tag-today';
+      const tagLabel = isOverdue ? `Overdue (${v.next_visit_date})` : 'Due Today';
+
+      const item = document.createElement('div');
+      item.className = 'due-item';
+      item.innerHTML = `
+        <div>
+          <strong>${escapeHtml(v.beneficiary_name || 'Unnamed')}</strong> (${escapeHtml(v.beneficiary_type)}) 
+          <span style="color: #64748b; font-size: 0.8rem;">• ${escapeHtml(v.visit_type || 'Follow-up')}</span>
+        </div>
+        <span class="${tagClass}">${tagLabel}</span>
+      `;
+      dueListContainer.appendChild(item);
+    });
+  }
+
   function renderVisitsTable(visits) {
     visitsCount.textContent = visits.length;
     if (visits.length === 0) {
-      visitsTbody.innerHTML = `<tr><td colspan="7" class="text-center">No visits recorded yet. Record a visit above.</td></tr>`;
+      visitsTbody.innerHTML = `<tr><td colspan="6" class="text-center">No visits recorded yet. Record a visit above.</td></tr>`;
       return;
     }
 
     visitsTbody.innerHTML = '';
-    visits.forEach(v => {
-      const tr = document.createElement('tr');
+    visits.forEach((v, index) => {
       const dateStr = v.created_at ? new Date(v.created_at).toLocaleDateString() : 'Today';
-      const bpStr = (v.bp_systolic && v.bp_diastolic) ? `${v.bp_systolic}/${v.bp_diastolic}` : '—';
-      const hbStr = v.hemoglobin ? `${v.hemoglobin} g/dL` : '';
-      const vitals = [bpStr !== '—' ? `BP: ${bpStr}` : '', hbStr ? `Hb: ${hbStr}` : ''].filter(Boolean).join('<br>') || '—';
+      const bpStr = (v.bp_systolic && v.bp_diastolic) ? `${v.bp_systolic}/${v.bp_diastolic} mmHg` : 'Not recorded';
+      const hbStr = v.hemoglobin ? `${v.hemoglobin} g/dL` : 'Not recorded';
       
-      const dangerBadge = v.has_danger_signs 
-        ? `<span class="badge badge-danger">🚨 High Risk (${v.danger_flags.length})</span>`
+      const dangerIcon = v.has_danger_signs 
+        ? `<span class="badge badge-danger">🚨 Danger Flag (${v.danger_flags.length})</span>`
         : `<span class="badge badge-success">Normal</span>`;
 
+      // Main Row
+      const tr = document.createElement('tr');
+      tr.className = 'visit-row';
+      tr.setAttribute('data-target', `detail-row-${index}`);
       tr.innerHTML = `
-        <td>${dateStr}</td>
         <td><strong>${escapeHtml(v.beneficiary_name || 'Unnamed')}</strong></td>
         <td><span class="badge badge-info">${escapeHtml(v.beneficiary_type)}</span></td>
-        <td>${vitals}</td>
-        <td>
-          <small><strong>Symptoms:</strong> ${(v.symptoms || []).join(', ') || 'None'}</small><br>
-          <small><strong>Actions:</strong> ${(v.actions_taken || []).join(', ') || 'None'}</small>
-        </td>
-        <td>${dangerBadge}</td>
+        <td>${dateStr}</td>
+        <td>${dangerIcon}</td>
         <td>${v.next_visit_date || '—'}</td>
+        <td><button type="button" class="expand-btn"><span>Expand</span> ▼</button></td>
       `;
+
+      // Expandable Detail Row
+      const detailTr = document.createElement('tr');
+      detailTr.id = `detail-row-${index}`;
+      detailTr.className = 'visit-details-row hidden';
+      
+      let dangerReasonsHtml = '';
+      if (v.danger_reasons && v.danger_reasons.length > 0) {
+        dangerReasonsHtml = `
+          <div class="danger-banner" style="margin: 0.5rem 0;">
+            <strong>🚨 Triggered Danger Sign Explanations:</strong>
+            <ul style="margin: 0.35rem 0 0 1rem;">
+              ${v.danger_reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+
+      detailTr.innerHTML = `
+        <td colspan="6">
+          <div class="details-grid">
+            <div class="details-box">
+              <strong>Vitals & Health Metrics</strong>
+              <p>Blood Pressure: <strong>${bpStr}</strong></p>
+              <p>Hemoglobin: <strong>${hbStr}</strong></p>
+              ${v.pregnancy_months ? `<p>Gestational Age: <strong>${v.pregnancy_months} Months</strong></p>` : ''}
+              <p>Visit Type: <em>${escapeHtml(v.visit_type || 'Routine Community Visit')}</em></p>
+            </div>
+            <div class="details-box">
+              <strong>Symptoms & Interventions</strong>
+              <p>Symptoms: ${(v.symptoms || []).join(', ') || 'None reported'}</p>
+              <p>Actions Taken: ${(v.actions_taken || []).join(', ') || 'None reported'}</p>
+              <p>Spoken Language: <code>${escapeHtml(v.language || 'hi-IN')}</code></p>
+              <p>Consent: <span class="badge badge-success">Verbal Consent Obtained</span></p>
+            </div>
+          </div>
+          ${dangerReasonsHtml}
+          <div class="raw-transcript-view" style="margin-top: 0.75rem;">
+            <strong>Original Spoken Transcript:</strong> "${escapeHtml(v.raw_transcript)}"
+          </div>
+        </td>
+      `;
+
+      // Toggle row expansion on click
+      tr.addEventListener('click', () => {
+        const isHidden = detailTr.classList.contains('hidden');
+        detailTr.classList.toggle('hidden');
+        const btnSpan = tr.querySelector('.expand-btn span');
+        if (btnSpan) btnSpan.textContent = isHidden ? 'Collapse' : 'Expand';
+      });
+
       visitsTbody.appendChild(tr);
+      visitsTbody.appendChild(detailTr);
     });
   }
 
   function renderFlaggedCases(visits) {
+    // Newest first
     const flagged = visits.filter(v => v.has_danger_signs);
     flaggedCount.textContent = flagged.length;
     flaggedBadgeCount.textContent = `${flagged.length} Cases Flagged`;
@@ -483,17 +572,40 @@ document.addEventListener('DOMContentLoaded', () => {
       card.innerHTML = `
         <div class="section-header">
           <h3>Beneficiary: <strong>${escapeHtml(f.beneficiary_name || 'Unnamed')}</strong> (${escapeHtml(f.beneficiary_type)})</h3>
-          <span class="badge badge-danger">🚨 URGENT REFERRAL</span>
+          <span class="badge badge-danger">🚨 URGENT MO / PHC REFERRAL</span>
         </div>
-        <p><strong>Vitals:</strong> BP: ${f.bp_systolic || '—'}/${f.bp_diastolic || '—'} mmHg | Hb: ${f.hemoglobin || '—'} g/dL</p>
+        <p><strong>Vitals:</strong> BP: ${f.bp_systolic || '—'}/${f.bp_diastolic || '—'} mmHg | Hb: ${f.hemoglobin ? f.hemoglobin + ' g/dL' : '—'}</p>
         <p><strong>Symptoms:</strong> ${(f.symptoms || []).join(', ') || 'None reported'}</p>
         <div class="danger-banner" style="margin: 0.5rem 0;">
           <strong>Triggered Clinical Danger Signs:</strong>
           <ul style="margin: 0.35rem 0 0 1rem;">${reasonsHtml}</ul>
         </div>
-        <p><small><strong>Recorded:</strong> ${new Date(f.created_at).toLocaleString()} | <strong>Transcript:</strong> <em>"${escapeHtml(f.raw_transcript)}"</em></small></p>
+        <p style="margin-top: 0.5rem;"><small><strong>Next Due:</strong> ${f.next_visit_date || 'Immediate'} | <strong>Recorded:</strong> ${new Date(f.created_at).toLocaleString()}</small></p>
+        <div class="raw-transcript-view" style="margin-top: 0.5rem;">
+          <small><strong>Note:</strong> "${escapeHtml(f.raw_transcript)}"</small>
+        </div>
       `;
       flaggedCardsContainer.appendChild(card);
+    });
+  }
+
+  // Seed Synthetic Demo Data Button
+  if (seedDataBtn) {
+    seedDataBtn.addEventListener('click', async () => {
+      seedDataBtn.disabled = true;
+      seedDataBtn.textContent = 'Loading Sample Data...';
+      try {
+        const res = await fetch('/api/seed', { method: 'POST' });
+        if (!res.ok) throw new Error('Seeding failed');
+        const data = await res.json();
+        showToast(`Loaded ${data.records_seeded} synthetic demo visits successfully!`);
+        await loadVisits();
+      } catch (err) {
+        alert(`Seeding error: ${err.message}`);
+      } finally {
+        seedDataBtn.disabled = false;
+        seedDataBtn.textContent = 'Load Synthetic Sample Data';
+      }
     });
   }
 

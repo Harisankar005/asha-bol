@@ -1,12 +1,20 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, status, Request, Depends
+from fastapi import FastAPI, HTTPException, status, Request, Depends, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from typing import List, Dict, Any
+from datetime import datetime, timezone
 
 from app.config import settings
-from app.database import init_db, save_visit_record, get_all_visits, get_flagged_visits, get_all_audit_logs
+from app.database import (
+    init_db,
+    save_visit_record,
+    get_all_visits,
+    get_flagged_visits,
+    get_all_audit_logs,
+    export_visits_to_csv,
+)
 from app.models import ExtractRequest, SaveVisitRequest, ExtractResponse
 from app.extractor import extract_visit_data
 
@@ -30,6 +38,10 @@ def verify_admin_access(request: Request):
 async def lifespan(app: FastAPI):
     # Initialize SQLite database schema on startup
     init_db()
+    # Auto-seed realistic synthetic visits if in DEMO_MODE and DB is empty
+    if settings.demo_mode:
+        from app.seed import seed_database
+        seed_database(force=False)
     yield
 
 app = FastAPI(
@@ -116,6 +128,37 @@ async def list_visits():
 async def list_flagged_visits():
     """Returns only visits with active danger flags for supervisor review (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_flagged_visits()
+
+@app.get("/api/visits/due", dependencies=[Depends(verify_admin_access)])
+async def list_due_followups():
+    """Returns visits where next_visit_date is today or earlier (requires ADMIN_TOKEN or DEMO_MODE=true)."""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    all_visits = get_all_visits()
+    due_visits = [
+        v for v in all_visits 
+        if v.get("next_visit_date") and v["next_visit_date"] <= today_str
+    ]
+    return due_visits
+
+@app.get("/api/export.csv", dependencies=[Depends(verify_admin_access)])
+@app.get("/api/visits/export", dependencies=[Depends(verify_admin_access)])
+async def export_csv_endpoint():
+    """Exports all visit records in standard CSV format for HMIS/District reporting."""
+    csv_content = export_visits_to_csv()
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": "attachment; filename=asha_bol_visits.csv"
+        }
+    )
+
+@app.post("/api/seed", dependencies=[Depends(verify_admin_access)])
+async def seed_endpoint():
+    """Manually populates realistic synthetic demo records."""
+    from app.seed import seed_database
+    count = seed_database(force=True)
+    return {"status": "seeded", "records_seeded": count}
 
 @app.get("/api/audit-logs", dependencies=[Depends(verify_admin_access)])
 async def list_audit_logs():

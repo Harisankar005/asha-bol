@@ -55,7 +55,11 @@ class SpeechRecognitionAdapter {
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const transcript = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
-          this.finalTranscript += (this.finalTranscript ? ' ' : '') + transcript.trim();
+          const trimmed = transcript.trim();
+          // Mobile / Chrome Android deduplication guard
+          if (!this.finalTranscript.endsWith(trimmed)) {
+            this.finalTranscript += (this.finalTranscript ? ' ' : '') + trimmed;
+          }
         } else {
           interimTranscript += transcript;
         }

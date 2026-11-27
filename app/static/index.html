@@ -264,26 +264,38 @@
         <div class="section-header">
           <div>
             <h2>Saved Visit Records</h2>
-            <p class="section-desc">Confirmed community visits stored in the local SQLite database.</p>
+            <p class="section-desc">Tap any row to view expanded clinical details, vitals, and actions taken.</p>
           </div>
           <button id="refresh-visits-btn" class="btn btn-sm btn-secondary">🔄 Refresh</button>
         </div>
+
+        <!-- Due Follow-ups Banner / Section -->
+        <div id="due-followups-card" class="due-card hidden">
+          <div class="due-header">
+            <span class="due-icon">⏰</span>
+            <div>
+              <h3>Follow-ups Due Today or Overdue (<span id="due-badge-count">0</span>)</h3>
+              <p class="due-subtext">Beneficiaries requiring prompt field visits or telephone follow-up.</p>
+            </div>
+          </div>
+          <div id="due-list-container" class="due-list"></div>
+        </div>
+
         <div class="table-responsive">
           <table class="data-table" id="visits-table">
             <thead>
               <tr>
-                <th>Date / Time</th>
                 <th>Beneficiary</th>
                 <th>Type</th>
-                <th>Vitals (BP / Hb)</th>
-                <th>Symptoms & Actions</th>
-                <th>Danger Signs</th>
-                <th>Next Visit</th>
+                <th>Visit Date</th>
+                <th>Status / Danger</th>
+                <th>Next Due</th>
+                <th>Details</th>
               </tr>
             </thead>
             <tbody id="visits-tbody">
               <tr>
-                <td colspan="7" class="text-center">Loading visits...</td>
+                <td colspan="6" class="text-center">Loading visits...</td>
               </tr>
             </tbody>
           </table>
@@ -317,7 +329,7 @@
           <div class="export-box">
             <h3>📥 Export to CSV</h3>
             <p>Download all recorded visits in standard CSV format for offline reporting and district HMIS upload.</p>
-            <a href="/api/visits/export" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
+            <a href="/api/export.csv" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
               <span>📊 Download CSV File</span>
             </a>
           </div>

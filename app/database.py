@@ -206,3 +206,60 @@ def get_all_audit_logs() -> List[Dict[str, Any]]:
     results = [dict(r) for r in rows]
     conn.close()
     return results
+
+def export_visits_to_csv() -> str:
+    """Generates standard CSV content of all confirmed visits for reporting."""
+    import csv
+    import io
+
+    visits = get_all_visits()
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # Header
+    writer.writerow([
+        "ID",
+        "Timestamp (UTC)",
+        "Beneficiary Name",
+        "Beneficiary Type",
+        "Visit Type",
+        "Pregnancy Months",
+        "BP Systolic",
+        "BP Diastolic",
+        "Hemoglobin (g/dL)",
+        "Symptoms",
+        "Actions Taken",
+        "Has Danger Signs",
+        "Danger Flags",
+        "Danger Reasons",
+        "Next Visit Due Date",
+        "Language",
+        "Consent Given",
+        "Confirmed",
+        "Raw Transcript"
+    ])
+
+    for v in visits:
+        writer.writerow([
+            v.get("id"),
+            v.get("created_at"),
+            v.get("beneficiary_name", ""),
+            v.get("beneficiary_type", ""),
+            v.get("visit_type", ""),
+            v.get("pregnancy_months") or "",
+            v.get("bp_systolic") or "",
+            v.get("bp_diastolic") or "",
+            v.get("hemoglobin") or "",
+            "; ".join(v.get("symptoms", [])),
+            "; ".join(v.get("actions_taken", [])),
+            "YES" if v.get("has_danger_signs") else "NO",
+            "; ".join(v.get("danger_flags", [])),
+            "; ".join(v.get("danger_reasons", [])),
+            v.get("next_visit_date") or "",
+            v.get("language", ""),
+            "YES" if v.get("consent_given") else "NO",
+            "YES" if v.get("confirmed") else "NO",
+            v.get("raw_transcript", "").replace("\n", " ")
+        ])
+
+    return output.getvalue()
