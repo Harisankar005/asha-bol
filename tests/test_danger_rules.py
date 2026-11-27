@@ -1,6 +1,6 @@
 """Unit tests for deterministic danger-signs rules engine.
 
-Tests all clinical rules and boundary conditions without any LLM involvement.
+Tests all clinical observation rules, non-diagnostic phrasings, and boundary conditions.
 """
 import pytest
 from app.danger_rules import (
@@ -43,9 +43,13 @@ def test_high_blood_pressure_boundary():
     # Missing vitals
     assert rule.evaluate({"bp_systolic": None, "bp_diastolic": None}) is False
 
-    # Human-readable reason check
-    assert "Blood pressure at or above threshold" in rule.reason
+    # Non-diagnostic observation + referral action check
+    assert "Blood pressure is at or above illustrative threshold" in rule.reason
+    assert "Refer to ANM or Primary Health Centre" in rule.reason
     assert "140/90" in rule.reason
+    # Ensure no diagnostic labels
+    assert "pre-eclampsia" not in rule.reason.lower()
+    assert "hypertensive crisis" not in rule.reason.lower()
 
 
 def test_severe_bleeding_rule():
@@ -57,7 +61,8 @@ def test_severe_bleeding_rule():
     assert rule.evaluate({"raw_transcript": "bahut khoon beh raha hai"}) is True  # Hindi
     assert rule.evaluate({"raw_transcript": "raththa pokku irukku"}) is True  # Tamil
     assert rule.evaluate({"raw_transcript": "Mild back pain, taking rest"}) is False
-    assert "obstetric emergency" in rule.reason.lower()
+    assert "nearest equipped healthcare facility" in rule.reason.lower()
+    assert "hemorrhage" not in rule.name.lower()
 
 
 def test_neurological_danger_rule():
@@ -74,11 +79,13 @@ def test_neurological_danger_rule():
         "symptoms": ["headache", "blurred vision"]
     }) is True
 
-    # Isolated mild headache WITHOUT vision disturbance -> should NOT trigger eclampsia flag
+    # Isolated mild headache WITHOUT vision disturbance -> should NOT trigger flag
     assert rule.evaluate({
         "raw_transcript": "mild sar dard after long walk",
         "symptoms": ["mild headache"]
     }) is False
+    assert "Prompt clinical referral to Medical Officer" in rule.reason
+    assert "eclampsia" not in rule.reason.lower()
 
 
 def test_reduced_fetal_movement_rule():
@@ -90,6 +97,7 @@ def test_reduced_fetal_movement_rule():
     assert rule.evaluate({"raw_transcript": "ilakkamilla"}) is True  # Malayalam
     assert rule.evaluate({"raw_transcript": "asavu illai"}) is True  # Tamil
     assert rule.evaluate({"raw_transcript": "baby is kicking actively"}) is False
+    assert "Clinical evaluation by ANM or Medical Officer" in rule.reason
 
 
 def test_high_fever_rule():
@@ -113,6 +121,7 @@ def test_high_fever_rule():
         "beneficiary_type": "pregnant woman",
         "raw_transcript": "routine ANC checkup, temperature 98.4"
     }) is False
+    assert "sepsis" not in rule.reason.lower()
 
 
 def test_very_low_hemoglobin_rule():
@@ -122,7 +131,7 @@ def test_very_low_hemoglobin_rule():
     # Boundary: 6.9 g/dL is critical (< 7.0)
     assert rule.evaluate({"hemoglobin": 6.9}) is True
 
-    # Boundary: 7.0 g/dL is not very low by the severe threshold (< 7.0)
+    # Boundary: 7.0 g/dL is not below threshold (< 7.0)
     assert rule.evaluate({"hemoglobin": 7.0}) is False
 
     # Normal: 11.5 g/dL
@@ -130,7 +139,8 @@ def test_very_low_hemoglobin_rule():
 
     # Text indication
     assert rule.evaluate({"raw_transcript": "Severe anemia noted, hb 6.2"}) is True
-    assert "Critical Hemoglobin Deficit" in rule.name
+    assert "Below 7.0 g/dL Threshold" in rule.name
+    assert "Refer to Medical Officer for clinical management" in rule.reason
 
 
 def test_evaluate_danger_signs_composite():
@@ -144,9 +154,10 @@ def test_evaluate_danger_signs_composite():
     }
     flags, reasons = evaluate_danger_signs(record)
     assert len(flags) >= 2
-    assert any("Hypertensive" in f for f in flags)
+    assert any("Blood Pressure At or Above" in f for f in flags)
     assert any("Convulsions, Fits" in f for f in flags)
     assert len(reasons) == len(flags)
 
-    # Disclaimer constant check
+    # Mandatory disclaimer constant check
     assert "must be validated by a clinician" in CLINICAL_DISCLAIMER
+    assert "does not diagnose" in CLINICAL_DISCLAIMER

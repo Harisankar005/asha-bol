@@ -1,9 +1,9 @@
-"""Unit and integration tests for Phase 4: Visits list, due follow-ups, CSV export and seed script."""
+"""Unit and integration tests for Phase 4: Visits list, due follow-ups, CSV export, formula neutralization, and seeder."""
 import pytest
 from starlette.testclient import TestClient
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from app.main import app
-from app.database import init_db, get_connection, get_all_visits
+from app.database import init_db, get_connection, get_all_visits, save_visit_record, sanitize_csv_cell
 from app.seed import seed_database
 from app.config import settings
 
@@ -20,8 +20,8 @@ def clean_db():
     conn.close()
     settings.demo_mode = True
 
-def test_seed_database_records():
-    """Verify seed script populates 7 records, including 3 danger cases and 2 due follow-ups."""
+def test_seed_database_dynamic_dates():
+    """Verify seed script dynamically computes dates relative to today, producing at least 1 due today and 1 overdue visit."""
     count = seed_database(force=True)
     assert count == 7
 
@@ -32,10 +32,13 @@ def test_seed_database_records():
     flagged = [v for v in visits if v["has_danger_signs"]]
     assert len(flagged) == 3
 
-    # Check due follow-ups (next_visit_date <= today)
+    # Check due today and overdue visits
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    due_visits = [v for v in visits if v.get("next_visit_date") and v["next_visit_date"] <= today_str]
-    assert len(due_visits) >= 2
+    due_today = [v for v in visits if v.get("next_visit_date") == today_str]
+    overdue = [v for v in visits if v.get("next_visit_date") and v["next_visit_date"] < today_str]
+    
+    assert len(due_today) >= 1, "Seed must produce at least one visit due today"
+    assert len(overdue) >= 1, "Seed must produce at least one overdue visit"
 
     # Check that all names contain "(Synthetic)"
     for v in visits:
@@ -53,7 +56,7 @@ def test_due_followups_endpoint():
         assert d["next_visit_date"] <= today_str
 
 def test_csv_export_endpoint():
-    """Verify GET /api/export.csv returns text/csv with complete schema columns."""
+    """Verify GET /api/export.csv returns text/csv with complete schema columns and non-diagnostic reasons."""
     seed_database(force=True)
     res = client.get("/api/export.csv")
     assert res.status_code == 200
@@ -68,10 +71,45 @@ def test_csv_export_endpoint():
     assert "Consent Given" in csv_text
     assert "Raw Transcript" in csv_text
 
-    # Verify rows
+    # Verify rows and observation phrasing
     assert "Sunita Verma (Synthetic)" in csv_text
     assert "Radha Devi (Synthetic)" in csv_text
-    assert "Hypertensive Crisis / Pre-eclampsia Risk" in csv_text
+    assert "Blood Pressure At or Above 140/90 Threshold" in csv_text
+
+def test_csv_formula_injection_neutralization():
+    """Verify that any cell starting with =, +, -, @, tab, or CR is neutralized with a leading single quote."""
+    # Unit check on sanitizer
+    assert sanitize_csv_cell("=SUM(A1:A10)") == "'=SUM(A1:A10)"
+    assert sanitize_csv_cell("+cmd|' /C calc'!A0") == "'+cmd|' /C calc'!A0"
+    assert sanitize_csv_cell("-10+20") == "'-10+20"
+    assert sanitize_csv_cell("@SUM") == "'@SUM"
+    assert sanitize_csv_cell("\tTabPrefix") == "'\tTabPrefix"
+    assert sanitize_csv_cell("\rReturnPrefix") == "'\rReturnPrefix"
+    assert sanitize_csv_cell("Normal Name") == "Normal Name"
+    assert sanitize_csv_cell("") == ""
+    assert sanitize_csv_cell(None) == ""
+
+    # Integration check via database record
+    malicious_visit = {
+        "beneficiary_name": "=cmd|' /C calc'!A0",
+        "beneficiary_type": "pregnant woman",
+        "visit_type": "+DDE_ATTACK",
+        "raw_transcript": "-malicious transcript",
+        "symptoms": ["@symptom_injection"],
+        "actions_taken": ["\tmalicious_tab"],
+        "consent_given": True,
+        "confirmed": True
+    }
+    save_visit_record(malicious_visit)
+
+    res = client.get("/api/export.csv")
+    assert res.status_code == 200
+    csv_text = res.text
+    assert "'=cmd|' /C calc'!A0" in csv_text
+    assert "'+DDE_ATTACK" in csv_text
+    assert "'-malicious transcript" in csv_text
+    assert "'@symptom_injection" in csv_text
+    assert "'\tmalicious_tab" in csv_text
 
 def test_csv_export_requires_auth_when_not_demo():
     """Verify CSV export is protected when DEMO_MODE=false."""

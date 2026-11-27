@@ -207,6 +207,18 @@ def get_all_audit_logs() -> List[Dict[str, Any]]:
     conn.close()
     return results
 
+def sanitize_csv_cell(val: Any) -> str:
+    """Neutralizes CSV formula injection (DDE/formula injection).
+    
+    Any cell starting with =, +, -, @, tab or carriage return gets a leading single quote.
+    """
+    if val is None:
+        return ""
+    s = str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
 def export_visits_to_csv() -> str:
     """Generates standard CSV content of all confirmed visits for reporting."""
     import csv
@@ -240,7 +252,7 @@ def export_visits_to_csv() -> str:
     ])
 
     for v in visits:
-        writer.writerow([
+        row = [
             v.get("id"),
             v.get("created_at"),
             v.get("beneficiary_name", ""),
@@ -260,6 +272,8 @@ def export_visits_to_csv() -> str:
             "YES" if v.get("consent_given") else "NO",
             "YES" if v.get("confirmed") else "NO",
             v.get("raw_transcript", "").replace("\n", " ")
-        ])
+        ]
+        # Sanitize every cell against formula injection
+        writer.writerow([sanitize_csv_cell(cell) for cell in row])
 
     return output.getvalue()

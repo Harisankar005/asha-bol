@@ -30,7 +30,7 @@ def test_utterance_2_high_bp_danger_sign_hindi():
     
     # Check that danger flags are detected
     assert len(result["danger_flags"]) >= 2
-    assert any("Hypertensive" in f for f in result["danger_flags"])
+    assert any("Blood Pressure At or Above" in f for f in result["danger_flags"])
     assert any("Convulsions, Fits" in f for f in result["danger_flags"])
     assert len(result["danger_reasons"]) >= 2
 
@@ -78,7 +78,7 @@ def test_malayalam_and_tamil_parsing():
     ta_result = extract_visit_data(ta_text, "ta-IN")
     assert ta_result["extracted"]["beneficiary_name"] == "Kavitha"
     assert ta_result["extracted"]["bp_systolic"] == 145
-    assert any("Hypertensive" in f for f in ta_result["danger_flags"])
+    assert any("Blood Pressure At or Above" in f for f in ta_result["danger_flags"])
 
 def test_gemini_timeout_or_error_falls_back_to_rule_parser():
     """Verify that if Gemini raises an error or times out, fallback parser is used and engine reported."""

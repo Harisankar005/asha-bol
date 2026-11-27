@@ -2,16 +2,16 @@
 
 IMPORTANT CLINICAL DISCLAIMER:
 Illustrative checklist, must be validated by a clinician before any real use.
-This tool does not diagnose. It provides deterministic triage flags to prompt
-standard national frontline referral protocols.
+This tool does not diagnose. It provides deterministic triage flags based on
+frontline observations to prompt standard national referral actions.
 """
 
 from typing import Dict, Any, List, Tuple
 
 # Clearly labelled clinical thresholds for demonstration
-BP_SYSTOLIC_DANGER_THRESHOLD = 140   # mmHg (≥140 indicates hypertension)
-BP_DIASTOLIC_DANGER_THRESHOLD = 90   # mmHg (≥90 indicates hypertension)
-VERY_LOW_HEMOGLOBIN_THRESHOLD = 7.0  # g/dL (<7.0 g/dL indicates severe anemia per WHO/MoHFW)
+BP_SYSTOLIC_DANGER_THRESHOLD = 140   # mmHg (≥140 indicates threshold)
+BP_DIASTOLIC_DANGER_THRESHOLD = 90   # mmHg (≥90 indicates threshold)
+VERY_LOW_HEMOGLOBIN_THRESHOLD = 7.0  # g/dL (<7.0 g/dL indicates severe anemia threshold)
 HIGH_FEVER_TEMP_F_THRESHOLD = 100.4  # Fahrenheit (≥100.4°F or text indication of high fever)
 
 CLINICAL_DISCLAIMER = (
@@ -34,21 +34,15 @@ class HighBloodPressureRule(DangerSignRule):
     """Rule 1: Blood pressure at or above 140/90 mmHg.
     
     Triggers if systolic >= 140 OR diastolic >= 90.
-    Boundary verification:
-      - 118/76: False (normal vitals)
-      - 139/89: False (just below threshold)
-      - 140/90: True (at threshold)
-      - 130/90: True (diastolic at threshold)
-      - 150/100: True (severe hypertension)
+    Phrased as observation plus action (no diagnostic labels).
     """
     def __init__(self):
         super().__init__(
             rule_id="RULE_HIGH_BP",
-            name="Hypertensive Crisis / Pre-eclampsia Risk",
+            name="Blood Pressure At or Above 140/90 Threshold",
             reason=(
-                f"Blood pressure at or above threshold ({BP_SYSTOLIC_DANGER_THRESHOLD}/{BP_DIASTOLIC_DANGER_THRESHOLD} mmHg). "
-                "Significant risk of gestational hypertension, pre-eclampsia, or cardiovascular crisis. "
-                "Immediate medical officer review required."
+                f"Blood pressure is at or above illustrative threshold ({BP_SYSTOLIC_DANGER_THRESHOLD}/{BP_DIASTOLIC_DANGER_THRESHOLD} mmHg). "
+                "Refer to ANM or Primary Health Centre (PHC) for clinical assessment."
             )
         )
 
@@ -64,14 +58,14 @@ class HighBloodPressureRule(DangerSignRule):
 
 
 class SevereBleedingRule(DangerSignRule):
-    """Rule 2A: Heavy vaginal bleeding / hemorrhage."""
+    """Rule 2A: Heavy vaginal bleeding reported."""
     def __init__(self):
         super().__init__(
             rule_id="RULE_HEAVY_BLEEDING",
-            name="Heavy Bleeding / Hemorrhage",
+            name="Heavy Vaginal Bleeding Reported",
             reason=(
-                "Reported heavy vaginal bleeding or severe hemorrhage. "
-                "Life-threatening obstetric emergency requiring immediate hospital transfer."
+                "Reported heavy vaginal bleeding. "
+                "Prompt transfer to nearest equipped healthcare facility recommended."
             )
         )
 
@@ -90,14 +84,14 @@ class SevereBleedingRule(DangerSignRule):
 
 
 class NeurologicalDangerRule(DangerSignRule):
-    """Rule 2B: Convulsions or fits, severe headache with blurred vision."""
+    """Rule 2B: Convulsions, fits, or severe headache with blurred vision."""
     def __init__(self):
         super().__init__(
-            rule_id="RULE_NEUROLOGICAL_ECLAMPSIA",
+            rule_id="RULE_NEUROLOGICAL_SIGNS",
             name="Convulsions, Fits, or Severe Headache with Blurred Vision",
             reason=(
-                "Reported convulsions/fits or severe headache accompanied by visual disturbances. "
-                "Imminent signs of eclampsia or cerebral involvement requiring immediate emergency referral."
+                "Reported convulsions/fits or severe headache accompanied by blurred vision. "
+                "Prompt clinical referral to Medical Officer advised."
             )
         )
 
@@ -125,14 +119,14 @@ class NeurologicalDangerRule(DangerSignRule):
 
 
 class ReducedFetalMovementRule(DangerSignRule):
-    """Rule 3: Reduced or no fetal movement."""
+    """Rule 3: Reduced or absent fetal movement reported."""
     def __init__(self):
         super().__init__(
             rule_id="RULE_REDUCED_FETAL_MOVEMENT",
-            name="Reduced or Absent Fetal Movement",
+            name="Reduced or Absent Fetal Movement Reported",
             reason=(
-                "Reported reduced, absent, or sluggish fetal movement. "
-                "Possible acute fetal distress requiring urgent ultrasound / fetal heart sound assessment."
+                "Reported reduced or absent fetal movement. "
+                "Clinical evaluation by ANM or Medical Officer recommended."
             )
         )
 
@@ -152,14 +146,14 @@ class ReducedFetalMovementRule(DangerSignRule):
 
 
 class HighFeverRule(DangerSignRule):
-    """Rule 4: High fever in pregnant mother, newborn, or infant."""
+    """Rule 4: High fever in mother, newborn, or infant."""
     def __init__(self):
         super().__init__(
             rule_id="RULE_HIGH_FEVER",
-            name="High Fever / Suspected Infection or Sepsis",
+            name="High Fever / Acute Temperature Elevation",
             reason=(
-                f"Reported high fever (≥{HIGH_FEVER_TEMP_F_THRESHOLD}°F or severe febrile symptoms). "
-                "Risk of maternal sepsis, neonatal sepsis, or acute infection requiring immediate clinical intervention."
+                f"Observed high fever (≥{HIGH_FEVER_TEMP_F_THRESHOLD}°F or febrile symptoms in newborn/infant). "
+                "Prompt clinical evaluation by Medical Officer recommended."
             )
         )
 
@@ -199,18 +193,14 @@ class HighFeverRule(DangerSignRule):
 
 
 class VeryLowHemoglobinRule(DangerSignRule):
-    """Rule 5: Very low hemoglobin (Severe Anemia).
-    
-    Threshold: < 7.0 g/dL.
-    """
+    """Rule 5: Very low hemoglobin (under 7.0 g/dL)."""
     def __init__(self):
         super().__init__(
             rule_id="RULE_VERY_LOW_HEMOGLOBIN",
-            name="Severe Anemia (Critical Hemoglobin Deficit)",
+            name="Hemoglobin Below 7.0 g/dL Threshold",
             reason=(
-                f"Hemoglobin is below critical threshold (<{VERY_LOW_HEMOGLOBIN_THRESHOLD} g/dL). "
-                "Severe anemia associated with maternal cardiac failure, shock, and fetal compromise. "
-                "Urgent medical referral for parenteral iron or blood transfusion assessment."
+                f"Hemoglobin is below illustrative threshold (<{VERY_LOW_HEMOGLOBIN_THRESHOLD} g/dL). "
+                "Refer to Medical Officer for clinical management."
             )
         )
 

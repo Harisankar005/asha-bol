@@ -20,7 +20,20 @@ class SpeechRecognitionAdapter {
     this.recognition = null;
     this.isListening = false;
     this.finalTranscript = '';
+    this.lastFinalChunk = '';
+    this.lastFinalTimestamp = 0;
     this.init();
+  }
+
+  /**
+   * Evaluates whether a duplicate final chunk from mobile WebSpeech should be dropped.
+   * Drops only if it exactly equals the previous final chunk and arrives within 1 second.
+   */
+  static shouldDropChunk(newChunk, prevChunk, newTimestamp, prevTimestamp) {
+    if (!newChunk || !prevChunk) return false;
+    const isExactMatch = (newChunk.trim() === prevChunk.trim());
+    const isWithinOneSecond = (newTimestamp - prevTimestamp < 1000);
+    return isExactMatch && isWithinOneSecond;
   }
 
   /**
@@ -52,14 +65,20 @@ class SpeechRecognitionAdapter {
 
     this.recognition.onresult = (event) => {
       let interimTranscript = '';
+      const now = Date.now();
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const transcript = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
           const trimmed = transcript.trim();
-          // Mobile / Chrome Android deduplication guard
-          if (!this.finalTranscript.endsWith(trimmed)) {
-            this.finalTranscript += (this.finalTranscript ? ' ' : '') + trimmed;
+          
+          // Drop duplicate chunk if exactly equal to previous and arrived within 1000ms
+          if (SpeechRecognitionAdapter.shouldDropChunk(trimmed, this.lastFinalChunk, now, this.lastFinalTimestamp)) {
+            continue;
           }
+
+          this.lastFinalChunk = trimmed;
+          this.lastFinalTimestamp = now;
+          this.finalTranscript += (this.finalTranscript ? ' ' : '') + trimmed;
         } else {
           interimTranscript += transcript;
         }
