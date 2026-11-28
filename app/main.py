@@ -2,6 +2,8 @@ import logging
 import os
 import secrets
 import sqlite3
+import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
@@ -136,7 +138,37 @@ async def health_check():
     }
 
 
-@app.post("/api/extract", response_model=ExtractResponse)
+EXTRACT_RATE_LIMIT_MAX = 30
+EXTRACT_RATE_LIMIT_WINDOW_SEC = 60.0
+_rate_limit_lock = threading.Lock()
+_extract_rate_buckets: dict[str, list[float]] = {}
+
+
+def reset_extract_rate_limiter() -> None:
+    """Clears rate limit buckets (used by tests)."""
+    with _rate_limit_lock:
+        _extract_rate_buckets.clear()
+
+
+def enforce_extract_rate_limit(request: Request) -> None:
+    """Per-IP sliding-window rate limiter (30 requests/minute) to protect Gemini quota."""
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    cutoff = now - EXTRACT_RATE_LIMIT_WINDOW_SEC
+
+    with _rate_limit_lock:
+        timestamps = [ts for ts in _extract_rate_buckets.get(client_ip, []) if ts > cutoff]
+        if len(timestamps) >= EXTRACT_RATE_LIMIT_MAX:
+            _extract_rate_buckets[client_ip] = timestamps
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many extraction requests (limit: 30 per minute). Please wait a moment and try again.",
+            )
+        timestamps.append(now)
+        _extract_rate_buckets[client_ip] = timestamps
+
+
+@app.post("/api/extract", response_model=ExtractResponse, dependencies=[Depends(enforce_extract_rate_limit)])
 async def extract_endpoint(payload: ExtractRequest):
     """Extracts structured fields from spoken/edited note and runs deterministic danger checklist.
 

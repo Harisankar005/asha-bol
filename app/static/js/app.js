@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const reviewCard = document.getElementById('review-card');
   const parserTypeBadge = document.getElementById('parser-type-badge');
   const privacyBadge = document.getElementById('privacy-badge');
+  const fallbackNotice = document.getElementById('fallback-notice');
   const plausibilityBanner = document.getElementById('plausibility-banner');
   const plausibilityList = document.getElementById('plausibility-list');
   const dangerBanner = document.getElementById('danger-banner');
@@ -381,6 +382,17 @@ document.addEventListener('DOMContentLoaded', () => {
     currentIdempotencyKey = (window.crypto && window.crypto.randomUUID)
       ? window.crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    // Fallback Notice (if Gemini failed/timed out)
+    if (fallbackNotice) {
+      if (result.fallback_notice) {
+        fallbackNotice.textContent = `ℹ️ ${result.fallback_notice}`;
+        fallbackNotice.classList.remove('hidden');
+      } else {
+        fallbackNotice.textContent = '';
+        fallbackNotice.classList.add('hidden');
+      }
+    }
 
     // Plausibility Warnings Banner
     if (plausibilityBanner && plausibilityList) {

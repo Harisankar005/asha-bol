@@ -7,6 +7,7 @@ Provides dual-engine extraction:
    (native and romanised scripts) as a fallback when no key is set or upon API failure.
 """
 
+import concurrent.futures
 import json
 import logging
 import re
@@ -246,15 +247,36 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> dict[str, Any]
 # Google Gemini Extraction (Current official google-genai SDK)
 # ---------------------------------------------------------------------------
 
-def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
-    """Calls Gemini API using google-genai with JSON schema and de-identification."""
+GEMINI_TOTAL_TIMEOUT_SECONDS = 8.0
+GEMINI_ATTEMPT_TIMEOUT_MS = 3500
+GEMINI_MAX_ATTEMPTS = 2
+
+
+def _redact_secrets(text: str) -> str:
+    """Scrubs API keys (AIza... or configured key) before logging errors."""
+    if not text:
+        return ""
+    scrubbed = re.sub(r"AIza[0-9A-Za-z\-_]{10,}", "[REDACTED_KEY]", text)
+    if settings.gemini_api_key:
+        scrubbed = scrubbed.replace(settings.gemini_api_key, "[REDACTED_KEY]")
+    return scrubbed
+
+
+def _call_gemini_sync(deidentified_text: str) -> dict[str, Any]:
     from google import genai
     from google.genai import types
 
-    # Step A: De-identify text before sending externally
-    deidentified_text, mapping = deidentify_transcript(transcript)
-
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(
+            timeout=GEMINI_ATTEMPT_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(
+                attempts=GEMINI_MAX_ATTEMPTS,
+                initial_delay=0.5,
+                max_delay=1.0,
+            ),
+        ),
+    )
 
     prompt = (
         "You are an expert medical scribe for Indian frontline health workers (ASHA/Anganwadi). "
@@ -263,7 +285,7 @@ def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any
         "1. Never guess any name or vital signs. If not mentioned or uncertain, leave as empty string or null. "
         "2. If the text mentions [BENEFICIARY_NAME], keep '[BENEFICIARY_NAME]' as beneficiary_name. "
         "3. Interpret Hindi, Malayalam, Tamil, or Indian English terms accurately.\n\n"
-        f"Spoken Note: \"{deidentified_text}\""
+        f'Spoken Note: "{deidentified_text}"'
     )
 
     response = client.models.generate_content(
@@ -273,12 +295,48 @@ def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any
             response_mime_type="application/json",
             response_json_schema=GEMINI_VISIT_SCHEMA,
             temperature=0.1,
-        )
+        ),
     )
 
-    extracted_dict = json.loads(response.text)
+    # Accessing response.text can raise ValueError if safety-blocked or empty
+    raw_text = response.text
+    if not raw_text or not raw_text.strip():
+        raise ValueError("Gemini returned an empty or safety-blocked response.")
 
-    # Step B: Restore original name locally
+    extracted_dict = json.loads(raw_text)
+    if not isinstance(extracted_dict, dict):
+        raise ValueError("Gemini response JSON root is not an object.")
+
+    # Schema structural validation: reject malformed responses so fallback parser handles them
+    required_keys = {"beneficiary_name", "beneficiary_type", "symptoms", "actions_taken"}
+    if not required_keys.issubset(extracted_dict.keys()):
+        raise ValueError("Gemini JSON missing required schema keys.")
+    if not isinstance(extracted_dict["symptoms"], list) or not isinstance(extracted_dict["actions_taken"], list):
+        raise ValueError("Gemini JSON symptoms/actions_taken must be arrays.")
+
+    # Never trust model-supplied danger flags
+    extracted_dict.pop("danger_flags", None)
+    extracted_dict.pop("danger_reasons", None)
+    return extracted_dict
+
+
+def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
+    """Calls Gemini API using google-genai with JSON schema, de-identification, and 8s total timeout cap."""
+    deidentified_text, mapping = deidentify_transcript(transcript)
+
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(_call_gemini_sync, deidentified_text)
+    try:
+        extracted_dict = future.result(timeout=GEMINI_TOTAL_TIMEOUT_SECONDS)
+    except concurrent.futures.TimeoutError as exc:
+        future.cancel()
+        raise TimeoutError(
+            f"Gemini request exceeded {GEMINI_TOTAL_TIMEOUT_SECONDS}s total timeout."
+        ) from exc
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    # Restore original name locally
     restored = restore_extracted_name(extracted_dict, mapping)
     restored["raw_transcript"] = transcript
     restored["language"] = language
@@ -411,15 +469,17 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
     """Orchestrates extraction, privacy handling, plausibility validation, and danger checklist."""
     engine_used = "basic_rule_parser"
     extracted_record = None
+    fallback_notice: str | None = None
 
     if settings.has_gemini_key:
         try:
-            logger.info("Attempting extraction with Google Gemini...")
+            logger.info("Attempting extraction with Google Gemini (model=%s)...", settings.gemini_model)
             extracted_record = parse_with_gemini(transcript, language)
             engine_used = "gemini"
         except Exception as e:
-            logger.warning("Gemini extraction failed (%s). Falling back to rule-based parser.", e)
+            logger.warning("Gemini extraction failed (%s). Falling back to rule-based parser.", _redact_secrets(str(e)))
             extracted_record = None
+            fallback_notice = "Gemini unavailable or timed out; used offline rule-based parser instead."
 
     if extracted_record is None:
         extracted_record = parse_rule_based(transcript, language)
@@ -442,6 +502,7 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
         "danger_details": danger_details,
         "plausibility_warnings": plausibility_warnings,
         "engine": engine_used,
-        "deidentified": settings.has_gemini_key,
+        "deidentified": engine_used == "gemini",
+        "fallback_notice": fallback_notice,
         "disclaimer": "Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.",
     }

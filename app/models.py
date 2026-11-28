@@ -143,4 +143,5 @@ class ExtractResponse(BaseModel):
     plausibility_warnings: list[str] = Field(default_factory=list)
     engine: str
     deidentified: bool
+    fallback_notice: str | None = None
     disclaimer: str
