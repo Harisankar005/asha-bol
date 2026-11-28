@@ -62,6 +62,8 @@ Copy `.env.example` to `.env` if you wish to customize behavior, or run with def
 | `ADMIN_TOKEN` | *(empty)* | Required via `X-Admin-Token` header for admin/export endpoints when `DEMO_MODE=false`. |
 | `GEMINI_API_KEY` | *(empty)* | Optional Google Gemini API key. If unset, the app displays `"Gemini key not set, using basic parser"` and uses the local deterministic parser. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model ID used when `GEMINI_API_KEY` is provided. |
+| `RATE_LIMIT_PER_MINUTE` | `30` | Maximum `/api/extract` calls per IP address per minute before HTTP `429`. |
+| `TRUST_PROXY_HEADERS` | `false` | When `true`, uses the first IP in `X-Forwarded-For` for rate limiting behind a reverse proxy. |
 
 ---
 
@@ -113,7 +115,7 @@ Web Speech API behavior varies across operating systems and browsers (Google Chr
 - **Best-Effort De-identification**: Pattern-based PII scrubbing (`app/deidentify.py`) is best-effort and may not catch unusual name formats. **Never enter real patient data.**
 - **Third-Party Audio Processing**: Browser Web Speech API sends microphone audio to the browser vendor's cloud speech recognition service (e.g., Google Speech services in Chrome).
 - **Synthetic Data & Open Demo Mode**: Seed data (`python -m app.seed`) uses clearly labeled fictional records with dates computed relative to today (`APP_TIMEZONE=Asia/Kolkata`). `docker-compose.yml` sets `DEMO_MODE=true` by default so evaluators can immediately view the seeded Visits list, Flagged Cases, and CSV export without configuring `ADMIN_TOKEN`. Set `DEMO_MODE=false` and set `ADMIN_TOKEN` to lock `/api/visits`, `/api/visits/flagged`, `/api/visits/due`, `/api/export.csv`, and `/api/audit-logs`.
-- **Offline Rule Parser Bounds**: As documented in [docs/EVAL.md](docs/EVAL.md) (40-case eval: 95.8% danger precision, 92.0% danger recall), spoken number words (e.g., `"one forty by ninety"`) and certain native-script phrases rely on Gemini or manual worker entry rather than guessing.
+- **Offline Rule Parser Bounds**: As documented in [docs/EVAL.md](docs/EVAL.md) (40-case eval: 100.0% danger precision, 92.0% danger recall), spoken number words (e.g., `"one forty by ninety"`) and certain native-script phrases rely on Gemini or manual worker entry rather than guessing.
 - **Negation Scope & Review Aid**: The deterministic checklist supports clause-scoped negations in English, Hindi, Malayalam, and Tamil, and displays the exact matched value/phrase (`Triggered by: ...`) on the Review screen so workers can inspect and correct false positives before confirming.
 - **Container Volume Permissions**: `Dockerfile` runs as non-root user `asha` (UID `10001`) and sets `chown -R asha:asha /app` so Docker initializes named volume `asha_data:/app/data` with non-root ownership. If you bind-mount a host folder instead of a named volume, ensure that folder is writable by UID `10001`.
 

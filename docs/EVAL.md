@@ -18,15 +18,14 @@ Evaluated **40** labelled synthetic utterances across English, Hindi, Malayalam,
 | Metric | Value |
 | :--- | :--- |
 | True Positives (TP) | 23 |
-| False Positives (FP) | 1 |
+| False Positives (FP) | 0 |
 | False Negatives (FN) | 2 |
-| True Negatives (TN) | 14 |
-| **Precision** | **95.8%** |
+| True Negatives (TN) | 15 |
+| **Precision** | **100.0%** |
 | **Recall** | **92.0%** |
 
 ## Known Misses & Honest Limitations
 
-- `EN-07` (False Positive Danger): `Lakshmi, 7 months pregnant, no bleeding, no headache, fetal movement is normal, BP 118/76` -> flagged ['Heavy Vaginal Bleeding Reported']
 - `EN-10` (False Negative Danger): `Sunita, 6 months pregnant, BP one forty by ninety` (Spoken number words (known miss in rule parser))
 - `EN-10` field `bp_systolic`: expected `140`, got `None` (Spoken number words (known miss in rule parser))
 - `EN-10` field `bp_diastolic`: expected `90`, got `None` (Spoken number words (known miss in rule parser))

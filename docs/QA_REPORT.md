@@ -111,21 +111,21 @@
 
 ## 4. Known Limitations That Remain
 
-- **Offline rule parser coverage gaps (`docs/EVAL.md`)**: On the 40-case synthetic fallback benchmark, Danger Precision is **95.8%** (1 false positive: `EN-07` where multiple comma-less/phrased negations triggered bleeding) and Recall is **92.0%** (2 false negatives from spoken-number words like `"one forty by ninety"` / `"ek sau chalis by nabbe"`). Certain native Indic script pregnancy phrases (`मास/महीने`, `മാസം`, `மாதம்`) also rely on Gemini or manual review-screen entry.
+- **Offline rule parser coverage gaps (`docs/EVAL.md`)**: On the 40-case synthetic fallback benchmark, Danger Precision is **100.0%** (`0` false positives after fixing generalized comma/conjunction list negations and fallback symptom negation checks) and Recall is **92.0%** (2 false negatives from spoken-number words like `"one forty by ninety"` / `"ek sau chalis by nabbe"`). Certain native Indic script pregnancy phrases (`मास/महीने`, `മാസം`, `மாதம்`) also rely on Gemini or manual review-screen entry.
 - **Best-effort de-identification**: Regex scrubbing (`app/deidentify.py`) removes standard phone formats and common patterned names in 4 scripts, but cannot guarantee removal of unformatted names or nicknames before optional Gemini calls.
 - **Browser Web Speech dependency & author device testing**: Live browser microphone transcription still sends audio to the browser vendor's speech service and remains marked `Tested by author: no` in `README.md` until tested on the author's target Android Chrome device.
 - **Bind-mount ownership in non-root Docker**: Switching to UID `10001` (`asha`) works seamlessly with Docker named volumes (`asha_data:/app/data`), whereas host bind-mounts must allow writes by UID `10001`.
-- **Single-process in-memory rate limiter**: The `30/min` per-IP `/api/extract` limiter is process-local (appropriate for single-container Hackathon/pilot deployment, not shared across multi-worker replicas).
+- **Single-process in-memory rate limiter**: The configurable `RATE_LIMIT_PER_MINUTE` (default `30/min`) per-IP `/api/extract` limiter (`TRUST_PROXY_HEADERS` default `false`) is process-local (appropriate for single-container Hackathon/pilot deployment, not shared across multi-worker replicas).
 
 ---
 
 ## 5. Commands Run & Test Counts
 
 - **Baseline before QA pass**: `pytest -v` -> **41 passed**
-- **Commands executed after Section H**:
+- **Commands executed after targeted fixes**:
   - `.\.venv\Scripts\ruff.exe check .` -> `All checks passed!` (exit `0`)
-  - `.\.venv\Scripts\pytest.exe -v` -> **161 passed** (`0` failed, `0` skipped)
-  - `.\.venv\Scripts\python.exe -m app.eval` -> Evaluated `40` cases | Danger Precision=`95.8%`, Recall=`92.0%` -> wrote `docs/EVAL.md`
+  - `.\.venv\Scripts\pytest.exe -v` -> **187 passed** (`0` failed, `0` skipped)
+  - `.\.venv\Scripts\python.exe -m app.eval` -> Evaluated `40` cases | Danger Precision=`100.0%`, Recall=`92.0%` -> wrote `docs/EVAL.md`
   - `pip-audit --vulnerability-service osv` (against `requirements.txt` inside `.venv`) -> `No known vulnerabilities found`
   - `git ls-files --eol Dockerfile scripts/demo.sh scripts/verify_clean_start.sh` -> all `i/lf w/lf`
   - `git rev-list --all` secrets/`AIza`/`sk-`/`.env`/`.db` scan -> zero leaks found
@@ -137,4 +137,3 @@
 
 - **`A1, A2, A3, A4 (runtime volume write check), A10 (final built image size), A12 (SIGTERM graceful stop)`**: Skipped live local execution because the Docker Desktop Linux engine (`//./pipe/dockerDesktopLinuxEngine`) was not running in this Windows environment. **Mitigation**: `A15` runs `docker compose up -d --build`, `/health`, `/`, non-root `whoami == asha`, restart persistence, and `docker compose down -v` automatically on GitHub Actions Ubuntu runners (`verify.yml`).
 - **`A8` live `docker buildx --platform linux/arm64` build**: Could not execute a multi-arch container build locally without Docker daemon; verified compatibility statically by querying PyPI JSON metadata for every compiled package in `requirements.txt` and confirming `manylinux_*_aarch64` / `x86_64` or `py3-none-any` wheels exist for Python 3.11.
-- **`EN-07` false positive left unmasked in `app/eval.py`**: One multi-negation English sentence (`"no bleeding, no headache..."`) surfaced an edge-case false positive in `docs/EVAL.md`; left honestly documented rather than tuning rules purely against the benchmark.

@@ -20,55 +20,117 @@ CLINICAL_DISCLAIMER = (
     "This tool does not diagnose."
 )
 
-# Clause boundary splitters so negations do not leak across separate clauses
-_CLAUSE_SPLIT_RE = re.compile(r"[,;.\n]|\b(?:but|however|although|and|aur|lekin|par|magar|pakshe|aanaal)\b", re.IGNORECASE)
+# Contrast or sentence delimiters break negation scope cleanly (ignore decimals like 38.0 or 100.4)
+_SEGMENT_SPLIT_RE = re.compile(
+    r"(?<!\d)\.(?!\d)|[;\n!?]+|\b(?:but|however|although|except|while|"
+    r"lekin|par|magar|phir\s+bhi|pakshe|ennal|aanaal)\b|लेकिन|पर|मगर|പക്ഷേ|എന്നാൽ|ஆனால்",
+    re.IGNORECASE,
+)
+
+# List separators within a segment allow shared negation ("no A or B", "A, B, C kuch nahi")
+_LIST_SPLIT_RE = re.compile(
+    r",|\b(?:or|and|nor|ya|aur|va|evam|athava|allenkil|um|allathu)\b|"
+    r"या|और|അല്ലെങ്കിൽ|അഥവാ|அல்லது|மற்றும்",
+    re.IGNORECASE,
+)
 
 _PRE_NEGATIONS = (
-    r"\b(?:no|not|without|denied|denies|absent|negative\s+for|none|never|"
+    r"\b(?:no|not|without|denied|denies|absent|negative\s+for|none|never|neither|nor|free\s+of|"
     r"nahi|nahin|na|bina|illa|illatha|illai)\b"
-    r"|नहीं|बिना|ഇല്ല|இல்லை"
+    r"|नहीं|बिना|ഇല്ല|ഇല്ലാത്ത|இல்லை|இல்லாத"
 )
 _POST_NEGATIONS = (
-    r"\b(?:nahi|nahin|nahi\s+hai|nahi\s+aa\s+raha|nahi\s+ho\s+raha|"
-    r"not\s+present|absent|normal|is\s+normal|resolved|stopped|theek\s+hai|"
-    r"illa|illai|normal\s+aanu)\b"
-    r"|नहीं|नहीं है|ठीक है|ഇല്ല|ഇല്ലായിരുന്നു|സാധാരണമാണ്|இல்லை|சாதாரணமாக"
+    r"\b(?:nahi|nahin|nahi\s+hai|kuch\s+nahi|kuch\s+bhi\s+nahi|nahi\s+aa\s+raha|nahi\s+ho\s+raha|"
+    r"not\s+present|absent|none|nil|normal|is\s+normal|resolved|stopped|theek\s+hai|"
+    r"illa|onnum\s+illa|illai|ethuvum\s+illai|ondrum\s+illai|normal\s+aanu)\b"
+    r"|कुछ\s*नहीं|कोई\s*नहीं|नहीं\s*है|नहीं|ठीक\s*है|"
+    r"ഒന്നുമില്ല|ഒന്നും\s*ഇല്ല|എതുമില്ല|ഇല്ല|ഇല്ലായിരുന്നു|സാധാരണമാണ്|"
+    r"எதுவும்\s*இல்லை|ஒன்றும்\s*இல்லை|இல்லை|சாதாரணமாக"
 )
+_LIST_POST_NEGATIONS = (
+    r"\b(?:kuch\s+nahi|kuch\s+bhi\s+nahi|nahi\s+hai|nahi|nahin|"
+    r"onnum\s+illa|illa|ethuvum\s+illai|ondrum\s+illai|illai|none|absent|not\s+present)\b"
+    r"|कुछ\s*नहीं|कोई\s*नहीं|नहीं\s*है|नहीं|"
+    r"ഒന്നുമില്ല|ഒന്നും\s*ഇല്ല|എതുമില്ല|ഇല്ല|"
+    r"எதுவும்\s*இல்லை|ஒன்றும்\s*இல்லை|இல்லை"
+)
+_POSITIVE_BREAK_RE = re.compile(
+    r"\b(?:is|was|are|were|has|have|had|present|presents|reported|reports|complains|noted|"
+    r"started|developed|hai|aa\s+raha|ho\s+raha|tha|thi|und|undu|ullathu|aanu|irukku)\b|"
+    r"है|आ\s*रहा|हो\s*रहा|ഉണ്ട്|ആണ്|உள்ளது|இருக்கு|\d",
+    re.IGNORECASE,
+)
+
 _PRE_NEG_RE = re.compile(_PRE_NEGATIONS, re.IGNORECASE)
 _POST_NEG_RE = re.compile(_POST_NEGATIONS, re.IGNORECASE)
+_LIST_POST_NEG_RE = re.compile(_LIST_POST_NEGATIONS, re.IGNORECASE)
+
+
+def _has_unnegated_positive_assertion(clause: str) -> bool:
+    """Returns True if a sub-clause contains a positive verb/number assertion."""
+    if not _POSITIVE_BREAK_RE.search(clause):
+        return False
+    cleaned = re.sub(r"\bnahi\s+hai\b|नहीं\s*है", "", clause, flags=re.IGNORECASE)
+    return bool(_POSITIVE_BREAK_RE.search(cleaned))
+
+
+def _is_list_negated(clauses: list[str], idx: int) -> bool:
+    """Checks whether clause[idx] falls under an ancestor pre-negation or trailing SOV post-negation."""
+    current = clauses[idx]
+    for prev_idx in range(idx - 1, max(-1, idx - 6), -1):
+        prev = clauses[prev_idx]
+        if _PRE_NEG_RE.search(prev) and not _has_unnegated_positive_assertion(prev):
+            if all(not _has_unnegated_positive_assertion(clauses[k]) for k in range(prev_idx + 1, idx + 1)):
+                return True
+        if _has_unnegated_positive_assertion(prev):
+            break
+
+    if not _has_unnegated_positive_assertion(current):
+        for next_idx in range(idx + 1, min(len(clauses), idx + 6)):
+            nxt = clauses[next_idx]
+            if _LIST_POST_NEG_RE.search(nxt) and not _PRE_NEG_RE.match(nxt.strip()):
+                return True
+            if _has_unnegated_positive_assertion(nxt) or _PRE_NEG_RE.match(nxt.strip()):
+                break
+
+    return False
+
 
 
 def _find_non_negated_match(text: str, keywords: list[str]) -> str | None:
-    """Finds the first keyword occurrence in text that is not negated within its clause."""
+    """Finds the first keyword occurrence in text not negated locally or in a list."""
     if not text:
         return None
-    clauses = _CLAUSE_SPLIT_RE.split(text)
-    for raw_clause in clauses:
-        clause = raw_clause.strip()
-        if not clause:
+    segments = _SEGMENT_SPLIT_RE.split(text)
+    for raw_segment in segments:
+        segment = raw_segment.strip()
+        if not segment:
             continue
-        clause_lower = clause.lower()
-        for kw in keywords:
-            # Use word boundary for pure ASCII keywords; substring match for Indic scripts
-            if kw.isascii():
-                pat = re.compile(rf"\b{re.escape(kw.lower())}\b")
-                m = pat.search(clause_lower)
-                if not m:
-                    continue
-                start, end = m.start(), m.end()
-                matched_text = clause[start:end]
-            else:
-                idx = clause_lower.find(kw.lower())
-                if idx == -1:
-                    continue
-                start, end = idx, idx + len(kw)
-                matched_text = clause[start:end]
+        clauses = [c.strip() for c in _LIST_SPLIT_RE.split(segment) if c.strip()]
+        for idx, clause in enumerate(clauses):
+            clause_lower = clause.lower()
+            for kw in keywords:
+                if kw.isascii():
+                    pat = re.compile(rf"\b{re.escape(kw.lower())}\b")
+                    m = pat.search(clause_lower)
+                    if not m:
+                        continue
+                    start, end = m.start(), m.end()
+                    matched_text = clause[start:end]
+                else:
+                    idx_kw = clause_lower.find(kw.lower())
+                    if idx_kw == -1:
+                        continue
+                    start, end = idx_kw, idx_kw + len(kw)
+                    matched_text = clause[start:end]
 
-            before = clause_lower[max(0, start - 35):start]
-            after = clause_lower[end:min(len(clause_lower), end + 35)]
-            if _PRE_NEG_RE.search(before) or _POST_NEG_RE.search(after):
-                continue
-            return matched_text.strip()
+                before = clause_lower[max(0, start - 35):start]
+                after = clause_lower[end:min(len(clause_lower), end + 35)]
+                if _PRE_NEG_RE.search(before) or _POST_NEG_RE.search(after):
+                    continue
+                if _is_list_negated(clauses, idx):
+                    continue
+                return matched_text.strip()
     return None
 
 

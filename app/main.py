@@ -161,7 +161,7 @@ async def health_check():
     }
 
 
-EXTRACT_RATE_LIMIT_MAX = 30
+EXTRACT_RATE_LIMIT_MAX = settings.rate_limit_per_minute
 EXTRACT_RATE_LIMIT_WINDOW_SEC = 60.0
 _rate_limit_lock = threading.Lock()
 _extract_rate_buckets: dict[str, list[float]] = {}
@@ -173,19 +173,31 @@ def reset_extract_rate_limiter() -> None:
         _extract_rate_buckets.clear()
 
 
+def _get_rate_limit_client_ip(request: Request) -> str:
+    """Resolves client IP, respecting first X-Forwarded-For hop only when TRUST_PROXY_HEADERS=true."""
+    if settings.trust_proxy_headers:
+        xff = request.headers.get("x-forwarded-for", "").strip()
+        if xff:
+            first_hop = xff.split(",")[0].strip()
+            if first_hop:
+                return first_hop
+    return request.client.host if request.client else "unknown"
+
+
 def enforce_extract_rate_limit(request: Request) -> None:
-    """Per-IP sliding-window rate limiter (30 requests/minute) to protect Gemini quota."""
-    client_ip = request.client.host if request.client else "unknown"
+    """Per-IP sliding-window rate limiter protecting Gemini quota."""
+    client_ip = _get_rate_limit_client_ip(request)
+    limit = max(1, settings.rate_limit_per_minute)
     now = time.monotonic()
     cutoff = now - EXTRACT_RATE_LIMIT_WINDOW_SEC
 
     with _rate_limit_lock:
         timestamps = [ts for ts in _extract_rate_buckets.get(client_ip, []) if ts > cutoff]
-        if len(timestamps) >= EXTRACT_RATE_LIMIT_MAX:
+        if len(timestamps) >= limit:
             _extract_rate_buckets[client_ip] = timestamps
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many extraction requests (limit: 30 per minute). Please wait a moment and try again.",
+                detail=f"Too many extraction requests (limit: {limit} per minute). Please wait a moment and try again.",
             )
         timestamps.append(now)
         _extract_rate_buckets[client_ip] = timestamps

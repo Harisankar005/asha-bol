@@ -16,6 +16,8 @@ class Settings(BaseModel):
     admin_token: str = os.getenv("ADMIN_TOKEN", "").strip()
     demo_mode: bool = os.getenv("DEMO_MODE", "false").lower() in ("true", "1", "yes")
     app_timezone: str = os.getenv("APP_TIMEZONE", "Asia/Kolkata").strip() or "Asia/Kolkata"
+    rate_limit_per_minute: int = max(1, int(os.getenv("RATE_LIMIT_PER_MINUTE", "30")))
+    trust_proxy_headers: bool = os.getenv("TRUST_PROXY_HEADERS", "false").lower() in ("true", "1", "yes")
 
     @property
     def has_gemini_key(self) -> bool:

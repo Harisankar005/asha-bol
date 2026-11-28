@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.config import get_app_now, settings
-from app.danger_rules import evaluate_danger_signs_detailed
+from app.danger_rules import _find_non_negated_match, evaluate_danger_signs_detailed
 from app.deidentify import deidentify_transcript, restore_extracted_name
 
 logger = logging.getLogger(__name__)
@@ -188,8 +188,16 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> dict[str, Any]
         ("swelling", ["Pedal edema / swelling"]),
         ("soojan", ["Swelling (soojan)"])
     ]
+    fetal_normal = any(
+        ok in lower_text
+        for ok in ("fetal movement is normal", "normal fetal movement", "movement is normal")
+    )
     for trigger, symp_list in symptom_triggers:
-        if trigger in lower_text:
+        if trigger == "no movement":
+            matched = not fetal_normal and (trigger in lower_text)
+        else:
+            matched = bool(_find_non_negated_match(transcript, [trigger]))
+        if matched:
             for s in symp_list:
                 if s not in symptoms:
                     symptoms.append(s)
