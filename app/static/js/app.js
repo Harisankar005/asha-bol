@@ -40,6 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const reviewCard = document.getElementById('review-card');
   const parserTypeBadge = document.getElementById('parser-type-badge');
   const privacyBadge = document.getElementById('privacy-badge');
+  const plausibilityBanner = document.getElementById('plausibility-banner');
+  const plausibilityList = document.getElementById('plausibility-list');
   const dangerBanner = document.getElementById('danger-banner');
   const dangerList = document.getElementById('danger-list');
   const cancelReviewBtn = document.getElementById('cancel-review-btn');
@@ -71,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let serverHealth = null;
   let consentGiven = false;
   let currentExtractedData = null;
+  let currentIdempotencyKey = null;
 
   // -------------------------------------------------------------
   // Date Helpers (Asia/Kolkata & DD/MM/YYYY en-IN formatting)
@@ -374,6 +377,26 @@ document.addEventListener('DOMContentLoaded', () => {
       privacyBadge.classList.add('hidden');
     }
 
+    // Generate unique idempotency key per review session to prevent double-submit duplicates
+    currentIdempotencyKey = (window.crypto && window.crypto.randomUUID)
+      ? window.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    // Plausibility Warnings Banner
+    if (plausibilityBanner && plausibilityList) {
+      plausibilityList.innerHTML = '';
+      if (result.plausibility_warnings && result.plausibility_warnings.length > 0) {
+        plausibilityBanner.classList.remove('hidden');
+        result.plausibility_warnings.forEach(w => {
+          const li = document.createElement('li');
+          li.textContent = w;
+          plausibilityList.appendChild(li);
+        });
+      } else {
+        plausibilityBanner.classList.add('hidden');
+      }
+    }
+
     // Danger Signs Banner
     dangerList.innerHTML = '';
     if (result.danger_flags && result.danger_flags.length > 0) {
@@ -428,6 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
       language: languageSelect.value,
       danger_flags: currentExtractedData ? currentExtractedData.danger_flags : [],
       danger_reasons: currentExtractedData ? currentExtractedData.danger_reasons : [],
+      idempotency_key: currentIdempotencyKey,
       consent_given: true,
       confirmed: true
     };

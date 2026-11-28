@@ -1,12 +1,16 @@
+import logging
 import os
+import secrets
+import sqlite3
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_app_today_str, settings
 from app.database import (
+    check_db_health,
     export_visits_to_csv,
     get_all_audit_logs,
     get_all_visits,
@@ -16,34 +20,50 @@ from app.database import (
     save_visit_record,
 )
 from app.extractor import extract_visit_data
-from app.models import ExtractRequest, ExtractResponse, SaveVisitRequest
+from app.models import MAX_REQUEST_BODY_BYTES, ExtractRequest, ExtractResponse, SaveVisitRequest
+
+logger = logging.getLogger(__name__)
 
 
 def verify_admin_access(request: Request):
-    """Enforces admin token check unless DEMO_MODE=true is configured."""
+    """Enforces constant-time admin token check unless DEMO_MODE=true is configured."""
     if settings.demo_mode:
         return True
 
-    token = request.headers.get("x-admin-token") or request.headers.get("authorization")
-    if token and token.startswith("Bearer "):
-        token = token.replace("Bearer ", "").strip()
+    token = request.headers.get("x-admin-token")
+    if token is None:
+        auth_header = request.headers.get("authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header[len("Bearer "):]
+        else:
+            token = auth_header
 
-    if not settings.admin_token or token != settings.admin_token:
+    if not settings.admin_token or not token:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access restricted: Valid X-Admin-Token required or DEMO_MODE must be enabled."
+            detail="Access restricted: Valid X-Admin-Token required or DEMO_MODE must be enabled.",
+        )
+
+    if not secrets.compare_digest(token.encode("utf-8"), settings.admin_token.encode("utf-8")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access restricted: Valid X-Admin-Token required or DEMO_MODE must be enabled.",
         )
     return True
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize SQLite database schema on startup
-    init_db()
-    # Auto-seed realistic synthetic visits if in DEMO_MODE and DB is empty
-    if settings.demo_mode:
-        from app.seed import seed_database
-        seed_database(force=False)
+    try:
+        init_db()
+        if settings.demo_mode:
+            from app.seed import seed_database
+
+            seed_database(force=False)
+    except sqlite3.Error as exc:
+        logger.error("Database initialization failed on startup: %s", exc)
     yield
+
 
 app = FastAPI(
     title="ASHA Bol API",
@@ -52,21 +72,59 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Static directory path
+
+@app.middleware("http")
+async def enforce_request_size_limit(request: Request, call_next):
+    """Rejects oversized payloads before parsing JSON."""
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": f"Request payload too large (max {MAX_REQUEST_BODY_BYTES} bytes)."
+                    },
+                )
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+    if request.method in ("POST", "PUT", "PATCH"):
+        body = await request.body()
+        if len(body) > MAX_REQUEST_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": f"Request payload too large (max {MAX_REQUEST_BODY_BYTES} bytes)."},
+            )
+    return await call_next(request)
+
+
+@app.exception_handler(sqlite3.Error)
+async def sqlite_exception_handler(request: Request, exc: sqlite3.Error):
+    """Prevents 500 tracebacks when SQLite is read-only or corrupt."""
+    logger.error("Database error during %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Database is temporarily unavailable or read-only. Please check storage."},
+    )
+
+
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 @app.get("/health")
 @app.get("/api/health")
 async def health_check():
     """Health status and service capability check."""
+    db_ok, db_msg = check_db_health()
     return {
-        "status": "healthy",
+        "status": "healthy" if db_ok else "degraded",
         "app": "ASHA Bol",
         "version": "0.1.0",
         "demo_mode": settings.demo_mode,
         "app_timezone": settings.app_timezone,
         "today_local": get_app_today_str(),
+        "database": "ok" if db_ok else f"degraded: {db_msg}",
         "services": {
             "speech": "browser_web_speech",
             "extraction": "gemini" if settings.has_gemini_key else "basic_rule_parser",
@@ -77,20 +135,21 @@ async def health_check():
         "synthetic_notice": "Demo only: synthetic data, do not enter real patient information.",
     }
 
+
 @app.post("/api/extract", response_model=ExtractResponse)
 async def extract_endpoint(payload: ExtractRequest):
     """Extracts structured fields from spoken/edited note and runs deterministic danger checklist.
-    
+
     IMPORTANT: This step is purely analytical. NOTHING is saved to the database here.
     """
     if not payload.transcript.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Transcript text cannot be empty."
+            detail="Transcript text cannot be empty.",
         )
 
-    result = extract_visit_data(payload.transcript, payload.language)
-    return result
+    return extract_visit_data(payload.transcript, payload.language)
+
 
 @app.post("/api/visits", status_code=status.HTTP_201_CREATED)
 async def save_visit_endpoint(payload: SaveVisitRequest):
@@ -98,44 +157,60 @@ async def save_visit_endpoint(payload: SaveVisitRequest):
     if not payload.consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Consent must be explicitly obtained from the beneficiary before saving."
+            detail="Consent must be explicitly obtained from the beneficiary before saving.",
         )
 
     if not payload.confirmed:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Visit record must be explicitly reviewed and confirmed before saving."
+            detail="Visit record must be explicitly reviewed and confirmed before saving.",
         )
 
     try:
-        visit_id = save_visit_record(payload.model_dump())
+        visit_id, is_duplicate = save_visit_record(payload.model_dump())
+        if is_duplicate:
+            return JSONResponse(
+                status_code=status.HTTP_200_OK,
+                content={
+                    "status": "duplicate_ignored",
+                    "id": visit_id,
+                    "message": "Duplicate submission detected; existing confirmed visit retained.",
+                    "consent_given": True,
+                    "confirmed": True,
+                },
+            )
         return {
             "status": "saved",
             "id": visit_id,
             "message": "Visit record successfully confirmed and saved to database.",
             "consent_given": True,
-            "confirmed": True
+            "confirmed": True,
         }
-    except Exception as e:
+    except sqlite3.Error as exc:
+        logger.error("Database write error in save_visit_endpoint: %s", exc)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to persist visit: {str(e)}"
-        ) from e
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is read-only or unavailable; visit could not be saved.",
+        ) from exc
+
 
 @app.get("/api/visits", dependencies=[Depends(verify_admin_access)])
 async def list_visits():
     """Returns all recorded visits (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_all_visits()
 
+
 @app.get("/api/visits/flagged", dependencies=[Depends(verify_admin_access)])
 async def list_flagged_visits():
     """Returns only visits with active danger flags for supervisor review (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_flagged_visits()
 
+
 @app.get("/api/visits/due", dependencies=[Depends(verify_admin_access)])
 async def list_due_followups():
     """Returns visits where next_visit_date is today or earlier in APP_TIMEZONE (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_due_visits()
+
 
 @app.get("/api/export.csv", dependencies=[Depends(verify_admin_access)])
 @app.get("/api/visits/export", dependencies=[Depends(verify_admin_access)])
@@ -145,10 +220,9 @@ async def export_csv_endpoint():
     return Response(
         content=csv_content,
         media_type="text/csv",
-        headers={
-            "Content-Disposition": "attachment; filename=asha_bol_visits.csv"
-        }
+        headers={"Content-Disposition": "attachment; filename=asha_bol_visits.csv"},
     )
+
 
 @app.post("/api/seed", dependencies=[Depends(verify_admin_access)])
 async def seed_endpoint():
@@ -156,19 +230,22 @@ async def seed_endpoint():
     if not settings.demo_mode:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Demo data seeding is disabled unless DEMO_MODE=true."
+            detail="Demo data seeding is disabled unless DEMO_MODE=true.",
         )
     from app.seed import seed_database
+
     count = seed_database(only_if_demo_missing=True)
     return {
         "status": "seeded" if count > 0 else "already_seeded",
-        "records_seeded": count
+        "records_seeded": count,
     }
+
 
 @app.get("/api/audit-logs", dependencies=[Depends(verify_admin_access)])
 async def list_audit_logs():
     """Returns immutable audit logs tracking visit creations and consent events (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_all_audit_logs()
+
 
 @app.get("/")
 async def serve_index():

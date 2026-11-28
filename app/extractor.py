@@ -10,7 +10,7 @@ Provides dual-engine extraction:
 import json
 import logging
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from app.config import get_app_now, settings
@@ -113,36 +113,32 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> dict[str, Any]
         beneficiary_type = "child"
         visit_type = "Child Health & Nutrition"
 
-    # 2. Blood Pressure (e.g. "BP 130 by 90", "150/100", "BP 120 80", "140 by 90")
-    bp_systolic: int | None = None
-    bp_diastolic: int | None = None
+    # 2. Blood Pressure (e.g. "BP 130 by 90", "150/100", "BP १४० by ९०")
+    # Capture even implausible readings (0/0, 300/200, -120/80, 80/120, 120.5/80) so validator warns instead of silent accept.
+    bp_systolic: int | float | str | None = None
+    bp_diastolic: int | float | str | None = None
 
     bp_patterns = [
-        r'(?:bp|blood\s*pressure)?\s*(\d{2,3})\s*(?:/|by|over|\s+)\s*(\d{2,3})',
-        r'(\d{2,3})\s*/\s*(\d{2,3})',
+        r'(?:bp|blood\s*pressure)\s*(?:is|hai|:|=)?\s*(-?\d{1,3}(?:\.\d+)?)\s*(?:/|by|over|\s+)\s*(-?\d{1,3}(?:\.\d+)?)',
+        r'\b(\d{2,3})\s*(?:/|by)\s*(\d{2,3})\b(?!\s*/)',
     ]
     for pat in bp_patterns:
         bp_match = re.search(pat, lower_text)
         if bp_match:
-            try:
-                sys_cand = int(bp_match.group(1))
-                dia_cand = int(bp_match.group(2))
-                # Validate reasonable physiological range
-                if 70 <= sys_cand <= 260 and 40 <= dia_cand <= 160:
-                    bp_systolic = sys_cand
-                    bp_diastolic = dia_cand
-                    break
-            except ValueError:
-                pass
+            s_raw, d_raw = bp_match.group(1), bp_match.group(2)
+            bp_systolic = float(s_raw) if "." in s_raw else int(s_raw)
+            bp_diastolic = float(d_raw) if "." in d_raw else int(d_raw)
+            break
 
-    # 3. Hemoglobin (e.g. "Hb 10.5", "hemoglobin 6.8", "hb is 11")
-    hemoglobin: float | None = None
-    hb_match = re.search(r'(?:hb|hemoglobin|haemoglobin|blood count)\s*(?:is|hai|aayi|:|=)?\s*(\d{1,2}(?:\.\d{1,2})?)', lower_text)
+    # 3. Hemoglobin (e.g. "Hb 10.5", "hemoglobin 6.8", "Hb 70", "Hb -3")
+    hemoglobin: float | str | None = None
+    hb_match = re.search(
+        r'(?:hb|hemoglobin|haemoglobin|blood count)\s*(?:is|hai|aayi|:|=)?\s*(-?\d{1,3}(?:\.\d{1,2})?)',
+        lower_text,
+    )
     if hb_match:
         try:
-            hb_cand = float(hb_match.group(1))
-            if 2.0 <= hb_cand <= 20.0:
-                hemoglobin = hb_cand
+            hemoglobin = float(hb_match.group(1))
         except ValueError:
             pass
 
@@ -290,21 +286,129 @@ def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any
 
 
 # ---------------------------------------------------------------------------
+# Post-Extraction Plausibility Validation (Applied to both Gemini & Fallback)
+# ---------------------------------------------------------------------------
+
+VALID_BENEFICIARY_TYPES = {"pregnant woman", "newborn", "child", "other"}
+
+
+def validate_and_sanitize_extracted(record: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Validates ranges, types, and physiological plausibility on extracted fields."""
+    warnings: list[str] = []
+
+    # Beneficiary name & type
+    record["beneficiary_name"] = str(record.get("beneficiary_name") or "").strip()[:200]
+    b_type = str(record.get("beneficiary_type") or "other").strip().lower()
+    record["beneficiary_type"] = b_type if b_type in VALID_BENEFICIARY_TYPES else "other"
+
+    if record.get("visit_type") is not None:
+        vt = str(record["visit_type"]).strip()[:200]
+        record["visit_type"] = vt or None
+
+    # Pregnancy months (1..10)
+    pm = record.get("pregnancy_months")
+    if pm is not None:
+        try:
+            pm_int = int(pm)
+            if 1 <= pm_int <= 10:
+                record["pregnancy_months"] = pm_int
+            else:
+                warnings.append(f"Implausible pregnancy months ({pm}) ignored. Please verify.")
+                record["pregnancy_months"] = None
+        except (ValueError, TypeError):
+            record["pregnancy_months"] = None
+
+    # Blood Pressure plausibility (integers in 50..260 / 30..160, systolic > diastolic)
+    sys_val = record.get("bp_systolic")
+    dia_val = record.get("bp_diastolic")
+    if sys_val is not None or dia_val is not None:
+        bp_ok = False
+        try:
+            if isinstance(sys_val, bool) or isinstance(dia_val, bool):
+                raise ValueError("Boolean BP not allowed")
+            # Reject non-integer decimals like 120.5
+            if (isinstance(sys_val, float) and not sys_val.is_integer()) or (
+                isinstance(dia_val, float) and not dia_val.is_integer()
+            ):
+                warnings.append(
+                    f"Decimal blood pressure reading ({sys_val}/{dia_val}) cleared; BP must be whole numbers."
+                )
+            elif sys_val is None or dia_val is None:
+                warnings.append("Incomplete blood pressure reading cleared; enter both systolic and diastolic.")
+            else:
+                s_int, d_int = int(sys_val), int(dia_val)
+                if not (50 <= s_int <= 260 and 30 <= d_int <= 160):
+                    warnings.append(
+                        f"Implausible blood pressure reading ({s_int}/{d_int} mmHg) cleared. Please verify and enter manually."
+                    )
+                elif s_int <= d_int:
+                    warnings.append(
+                        f"Implausible blood pressure reading (systolic {s_int} <= diastolic {d_int}) cleared. Please verify."
+                    )
+                else:
+                    record["bp_systolic"] = s_int
+                    record["bp_diastolic"] = d_int
+                    bp_ok = True
+        except (ValueError, TypeError):
+            warnings.append("Invalid blood pressure format cleared. Please verify.")
+        if not bp_ok:
+            record["bp_systolic"] = None
+            record["bp_diastolic"] = None
+
+    # Hemoglobin plausibility (1.5..22.0 g/dL)
+    hb = record.get("hemoglobin")
+    if hb is not None:
+        try:
+            if isinstance(hb, bool):
+                raise ValueError("Boolean Hb")
+            hb_float = float(hb)
+            if 1.5 <= hb_float <= 22.0:
+                record["hemoglobin"] = round(hb_float, 2)
+            else:
+                hint = " (did you mean 7.0?)" if hb_float == 70.0 else ""
+                warnings.append(
+                    f"Implausible hemoglobin value ({hb_float} g/dL{hint}) cleared for manual review."
+                )
+                record["hemoglobin"] = None
+        except (ValueError, TypeError):
+            warnings.append("Invalid hemoglobin format cleared.")
+            record["hemoglobin"] = None
+
+    # Lists sanitization
+    for list_key in ("symptoms", "actions_taken"):
+        raw_list = record.get(list_key)
+        if not isinstance(raw_list, list):
+            record[list_key] = []
+        else:
+            record[list_key] = [str(x).strip()[:300] for x in raw_list if str(x).strip()]
+
+    # Next visit date validation
+    nvd = record.get("next_visit_date")
+    if nvd is not None:
+        nvd_str = str(nvd).strip()
+        if not nvd_str:
+            record["next_visit_date"] = None
+        else:
+            try:
+                parsed = date.fromisoformat(nvd_str)
+                today_local = get_app_now().date()
+                if parsed < today_local - timedelta(days=365) or parsed > today_local + timedelta(days=730):
+                    warnings.append(f"Extracted follow-up date ({nvd_str}) out of range and cleared.")
+                    record["next_visit_date"] = None
+                else:
+                    record["next_visit_date"] = nvd_str
+            except ValueError:
+                record["next_visit_date"] = None
+
+    return record, warnings
+
+
+# ---------------------------------------------------------------------------
 # Unified Extraction Pipeline
 # ---------------------------------------------------------------------------
 
 def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
-    """Orchestrates extraction, privacy handling, and deterministic danger checklist.
-    
-    Returns:
-        {
-            "extracted": VisitRecordDict,
-            "danger_flags": List[str],
-            "danger_reasons": List[str],
-            "engine": "gemini" | "basic_rule_parser",
-            "deidentified": bool
-        }
-    """
+    """Orchestrates extraction, privacy handling, plausibility validation, and danger checklist."""
     engine_used = "basic_rule_parser"
     extracted_record = None
 
@@ -321,7 +425,9 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
         extracted_record = parse_rule_based(transcript, language)
         engine_used = "basic_rule_parser"
 
-    # Always run deterministic danger-sign checklist on the extracted data
+    extracted_record, plausibility_warnings = validate_and_sanitize_extracted(extracted_record)
+
+    # Always run deterministic danger-sign checklist on the validated fields & transcript
     danger_flags, danger_reasons = evaluate_danger_signs(extracted_record)
 
     extracted_record["danger_flags"] = danger_flags
@@ -331,7 +437,8 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
         "extracted": extracted_record,
         "danger_flags": danger_flags,
         "danger_reasons": danger_reasons,
+        "plausibility_warnings": plausibility_warnings,
         "engine": engine_used,
         "deidentified": settings.has_gemini_key,
-        "disclaimer": "Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose."
+        "disclaimer": "Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.",
     }
