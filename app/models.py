@@ -128,10 +128,18 @@ class SaveVisitRequest(VisitRecordBase):
     idempotency_key: str | None = Field(None, max_length=128, description="Optional client key to prevent double-submit")
 
 
+class DangerDetail(BaseModel):
+    rule_id: str
+    flag: str
+    reason: str
+    trigger: str
+
+
 class ExtractResponse(BaseModel):
     extracted: VisitRecordBase
     danger_flags: list[str]
     danger_reasons: list[str]
+    danger_details: list[DangerDetail] = Field(default_factory=list)
     plausibility_warnings: list[str] = Field(default_factory=list)
     engine: str
     deidentified: bool

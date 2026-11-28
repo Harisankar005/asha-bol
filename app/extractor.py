@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.config import get_app_now, settings
-from app.danger_rules import evaluate_danger_signs
+from app.danger_rules import evaluate_danger_signs_detailed
 from app.deidentify import deidentify_transcript, restore_extracted_name
 
 logger = logging.getLogger(__name__)
@@ -428,7 +428,9 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
     extracted_record, plausibility_warnings = validate_and_sanitize_extracted(extracted_record)
 
     # Always run deterministic danger-sign checklist on the validated fields & transcript
-    danger_flags, danger_reasons = evaluate_danger_signs(extracted_record)
+    danger_details = evaluate_danger_signs_detailed(extracted_record)
+    danger_flags = [d["flag"] for d in danger_details]
+    danger_reasons = [d["reason"] for d in danger_details]
 
     extracted_record["danger_flags"] = danger_flags
     extracted_record["danger_reasons"] = danger_reasons
@@ -437,6 +439,7 @@ def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, An
         "extracted": extracted_record,
         "danger_flags": danger_flags,
         "danger_reasons": danger_reasons,
+        "danger_details": danger_details,
         "plausibility_warnings": plausibility_warnings,
         "engine": engine_used,
         "deidentified": settings.has_gemini_key,

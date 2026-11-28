@@ -6,36 +6,99 @@ This tool does not diagnose. It provides deterministic triage flags based on
 frontline observations to prompt standard national referral actions.
 """
 
+import re
 from typing import Any
 
 # Clearly labelled clinical thresholds for demonstration
-BP_SYSTOLIC_DANGER_THRESHOLD = 140   # mmHg (≥140 indicates threshold)
-BP_DIASTOLIC_DANGER_THRESHOLD = 90   # mmHg (≥90 indicates threshold)
-VERY_LOW_HEMOGLOBIN_THRESHOLD = 7.0  # g/dL (<7.0 g/dL indicates severe anemia threshold)
-HIGH_FEVER_TEMP_F_THRESHOLD = 100.4  # Fahrenheit (≥100.4°F or text indication of high fever)
+BP_SYSTOLIC_DANGER_THRESHOLD = 140   # mmHg (>=140 triggers)
+BP_DIASTOLIC_DANGER_THRESHOLD = 90   # mmHg (>=90 triggers)
+VERY_LOW_HEMOGLOBIN_THRESHOLD = 7.0  # g/dL (<7.0 g/dL triggers)
+HIGH_FEVER_TEMP_F_THRESHOLD = 100.4  # Fahrenheit (>=100.4 F / 38.0 C triggers)
 
 CLINICAL_DISCLAIMER = (
     "Illustrative checklist, must be validated by a clinician before any real use. "
     "This tool does not diagnose."
 )
 
+# Clause boundary splitters so negations do not leak across separate clauses
+_CLAUSE_SPLIT_RE = re.compile(r"[,;.\n]|\b(?:but|however|although|and|aur|lekin|par|magar|pakshe|aanaal)\b", re.IGNORECASE)
+
+_PRE_NEGATIONS = (
+    r"\b(?:no|not|without|denied|denies|absent|negative\s+for|none|never|"
+    r"nahi|nahin|na|bina|illa|illatha|illai)\b"
+    r"|नहीं|बिना|ഇല്ല|இல்லை"
+)
+_POST_NEGATIONS = (
+    r"\b(?:nahi|nahin|nahi\s+hai|nahi\s+aa\s+raha|nahi\s+ho\s+raha|"
+    r"not\s+present|absent|normal|is\s+normal|resolved|stopped|theek\s+hai|"
+    r"illa|illai|normal\s+aanu)\b"
+    r"|नहीं|नहीं है|ठीक है|ഇല്ല|ഇല്ലായിരുന്നു|സാധാരണമാണ്|இல்லை|சாதாரணமாக"
+)
+_PRE_NEG_RE = re.compile(_PRE_NEGATIONS, re.IGNORECASE)
+_POST_NEG_RE = re.compile(_POST_NEGATIONS, re.IGNORECASE)
+
+
+def _find_non_negated_match(text: str, keywords: list[str]) -> str | None:
+    """Finds the first keyword occurrence in text that is not negated within its clause."""
+    if not text:
+        return None
+    clauses = _CLAUSE_SPLIT_RE.split(text)
+    for raw_clause in clauses:
+        clause = raw_clause.strip()
+        if not clause:
+            continue
+        clause_lower = clause.lower()
+        for kw in keywords:
+            # Use word boundary for pure ASCII keywords; substring match for Indic scripts
+            if kw.isascii():
+                pat = re.compile(rf"\b{re.escape(kw.lower())}\b")
+                m = pat.search(clause_lower)
+                if not m:
+                    continue
+                start, end = m.start(), m.end()
+                matched_text = clause[start:end]
+            else:
+                idx = clause_lower.find(kw.lower())
+                if idx == -1:
+                    continue
+                start, end = idx, idx + len(kw)
+                matched_text = clause[start:end]
+
+            before = clause_lower[max(0, start - 35):start]
+            after = clause_lower[end:min(len(clause_lower), end + 35)]
+            if _PRE_NEG_RE.search(before) or _POST_NEG_RE.search(after):
+                continue
+            return matched_text.strip()
+    return None
+
+
+def _combine_text(data: dict[str, Any]) -> str:
+    symptoms = " , ".join(data.get("symptoms") or [])
+    raw = data.get("raw_transcript") or ""
+    if symptoms and raw:
+        return f"{symptoms} , {raw}"
+    return symptoms or raw
+
+
 class DangerSignRule:
     """Represents a deterministic danger-sign evaluation rule."""
+
     def __init__(self, rule_id: str, name: str, reason: str):
         self.rule_id = rule_id
         self.name = name
         self.reason = reason
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
+        """Returns the exact observed value/phrase that triggered the rule, or None."""
         raise NotImplementedError
+
+    def evaluate(self, data: dict[str, Any]) -> bool:
+        return self.evaluate_trigger(data) is not None
 
 
 class HighBloodPressureRule(DangerSignRule):
-    """Rule 1: Blood pressure at or above 140/90 mmHg.
-    
-    Triggers if systolic >= 140 OR diastolic >= 90.
-    Phrased as observation plus action (no diagnostic labels).
-    """
+    """Rule 1: Blood pressure at or above 140/90 mmHg."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_HIGH_BP",
@@ -43,22 +106,25 @@ class HighBloodPressureRule(DangerSignRule):
             reason=(
                 f"Blood pressure is at or above illustrative threshold ({BP_SYSTOLIC_DANGER_THRESHOLD}/{BP_DIASTOLIC_DANGER_THRESHOLD} mmHg). "
                 "Refer to ANM or Primary Health Centre (PHC) for clinical assessment."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
         systolic = data.get("bp_systolic")
         diastolic = data.get("bp_diastolic")
 
-        if systolic is not None and systolic >= BP_SYSTOLIC_DANGER_THRESHOLD:
-            return True
-        if diastolic is not None and diastolic >= BP_DIASTOLIC_DANGER_THRESHOLD:
-            return True
-        return False
+        sys_high = systolic is not None and systolic >= BP_SYSTOLIC_DANGER_THRESHOLD
+        dia_high = diastolic is not None and diastolic >= BP_DIASTOLIC_DANGER_THRESHOLD
+        if sys_high or dia_high:
+            sys_disp = systolic if systolic is not None else "?"
+            dia_disp = diastolic if diastolic is not None else "?"
+            return f"BP {sys_disp}/{dia_disp} mmHg"
+        return None
 
 
 class SevereBleedingRule(DangerSignRule):
     """Rule 2A: Heavy vaginal bleeding reported."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_HEAVY_BLEEDING",
@@ -66,25 +132,34 @@ class SevereBleedingRule(DangerSignRule):
             reason=(
                 "Reported heavy vaginal bleeding. "
                 "Prompt transfer to nearest equipped healthcare facility recommended."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
-        text = self._combine_text(data).lower()
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
+        text = _combine_text(data)
         keywords = [
-            "heavy bleeding", "bleeding", "hemorrhage", "rakthasravam", 
-            "raktham pokku", "raththa pokku", "khoon behna", "bahut khoon"
+            "heavy bleeding",
+            "vaginal bleeding",
+            "bleeding",
+            "rakthasravam",
+            "raktham pokku",
+            "raththa pokku",
+            "khoon behna",
+            "khoon aa raha",
+            "bahut khoon",
+            "रक्तस्राव",
+            "खून",
+            "രക്തസ്രാവം",
+            "ഇരട്ടപ്പോക്ക്",
+            "இரத்தப்போக்கு",
         ]
-        return any(kw in text for kw in keywords)
-
-    def _combine_text(self, data: dict[str, Any]) -> str:
-        symptoms = " ".join(data.get("symptoms") or [])
-        raw = data.get("raw_transcript") or ""
-        return f"{symptoms} {raw}"
+        match = _find_non_negated_match(text, keywords)
+        return f'Phrase: "{match}"' if match else None
 
 
 class NeurologicalDangerRule(DangerSignRule):
     """Rule 2B: Convulsions, fits, or severe headache with blurred vision."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_NEUROLOGICAL_SIGNS",
@@ -92,34 +167,64 @@ class NeurologicalDangerRule(DangerSignRule):
             reason=(
                 "Reported convulsions/fits or severe headache accompanied by blurred vision. "
                 "Prompt clinical referral to Medical Officer advised."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
-        text = self._combine_text(data).lower()
-        
-        # Convulsions / fits check
-        convulsion_kw = ["convulsion", "convulsions", "fit", "fits", "seizure", "daura", "valivu", "kaaka valippu"]
-        if any(kw in text for kw in convulsion_kw):
-            return True
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
+        text = _combine_text(data)
 
-        # Severe headache + blurred vision combination
-        headache_kw = ["headache", "sar dard", "sar mein dard", "thala vedhana", "thalai vali"]
-        vision_kw = ["blurred vision", "dhundhla", "dristi kuraivu", "kazhcha kuraivu", "dim vision", "blur"]
-        
-        has_headache = any(kw in text for kw in headache_kw)
-        has_vision = any(kw in text for kw in vision_kw)
+        convulsion_kw = [
+            "convulsion",
+            "convulsions",
+            "fit",
+            "fits",
+            "seizure",
+            "daura",
+            "valivu",
+            "kaaka valippu",
+            "दौरा",
+            "അപസ്മാരം",
+            "വലിപ്പ്",
+            "வலிப்பு",
+        ]
+        conv_match = _find_non_negated_match(text, convulsion_kw)
+        if conv_match:
+            return f'Phrase: "{conv_match}"'
 
-        return has_headache and has_vision
+        headache_kw = [
+            "severe headache",
+            "headache",
+            "sar dard",
+            "sar mein dard",
+            "thala vedhana",
+            "thalai vali",
+            "सिर दर्द",
+            "തലവേദന",
+            "தலைவலி",
+        ]
+        vision_kw = [
+            "blurred vision",
+            "dhundhla",
+            "dhundhla dikh raha hai",
+            "dristi kuraivu",
+            "kazhcha kuraivu",
+            "dim vision",
+            "blur",
+            "धुंधला",
+            "കാഴ്ച മങ്ങൽ",
+            "பார்வை மங்கல்",
+        ]
 
-    def _combine_text(self, data: dict[str, Any]) -> str:
-        symptoms = " ".join(data.get("symptoms") or [])
-        raw = data.get("raw_transcript") or ""
-        return f"{symptoms} {raw}"
+        head_match = _find_non_negated_match(text, headache_kw)
+        vision_match = _find_non_negated_match(text, vision_kw)
+        if head_match and vision_match:
+            return f'Phrases: "{head_match}" + "{vision_match}"'
+        return None
 
 
 class ReducedFetalMovementRule(DangerSignRule):
     """Rule 3: Reduced or absent fetal movement reported."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_REDUCED_FETAL_MOVEMENT",
@@ -127,73 +232,143 @@ class ReducedFetalMovementRule(DangerSignRule):
             reason=(
                 "Reported reduced or absent fetal movement. "
                 "Clinical evaluation by ANM or Medical Officer recommended."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
-        text = self._combine_text(data).lower()
-        keywords = [
-            "reduced fetal movement", "no fetal movement", "reduced movement", 
-            "no movement", "baby not moving", "bacha hil nahi raha", "hilchal kam",
-            "ilakkamilla", "asavu illai", "movement kam"
-        ]
-        return any(kw in text for kw in keywords)
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
+        text = _combine_text(data)
+        lower = text.lower()
+        # Explicitly ignore reassuring statements
+        if any(ok in lower for ok in ("fetal movement is normal", "normal fetal movement", "kicking actively", "movement is normal")):
+            return None
 
-    def _combine_text(self, data: dict[str, Any]) -> str:
-        symptoms = " ".join(data.get("symptoms") or [])
-        raw = data.get("raw_transcript") or ""
-        return f"{symptoms} {raw}"
+        # Notice: "no fetal movement" IS a positive danger trigger, so do not run generic negation on these phrases.
+        danger_phrases = [
+            "reduced fetal movement",
+            "no fetal movement",
+            "absent fetal movement",
+            "reduced movement",
+            "no movement",
+            "baby not moving",
+            "bacha hil nahi raha",
+            "hilchal kam",
+            "ilakkamilla",
+            "asavu illai",
+            "movement kam",
+            "बच्चा हिल नहीं रहा",
+            "കുട്ടി അനങ്ങുന്നില്ല",
+            "ചലനം കുറവ്",
+            "குழந்தை அசைவு இல்லை",
+        ]
+        for phrase in danger_phrases:
+            if phrase in lower:
+                return f'Phrase: "{phrase}"'
+        return None
 
 
 class HighFeverRule(DangerSignRule):
-    """Rule 4: High fever in mother, newborn, or infant."""
+    """Rule 4: High fever (>=100.4 F / 38.0 C) or fever in newborn/child."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_HIGH_FEVER",
             name="High Fever / Acute Temperature Elevation",
             reason=(
-                f"Observed high fever (≥{HIGH_FEVER_TEMP_F_THRESHOLD}°F or febrile symptoms in newborn/infant). "
+                f"Observed elevated temperature (>= {HIGH_FEVER_TEMP_F_THRESHOLD} F / 38.0 C, or fever in newborn/child). "
                 "Prompt clinical evaluation by Medical Officer recommended."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
-        text = self._combine_text(data).lower()
-        
-        # Check numerical fever in symptoms or text (e.g. 101, 102, 103, 104 F)
-        import re
-        temp_match = re.search(r'(\d{2,3}(?:\.\d)?)\s*(?:degrees?|deg|°|f|fahrenheit)?', text)
-        if temp_match:
+    def _extract_temperature_f(self, text: str) -> tuple[float, str] | None:
+        """Extracts temperature in Fahrenheit only when temperature/unit context is unambiguous."""
+        lower = text.lower()
+
+        # 1. Explicit Celsius pattern: e.g. 38.0 C, 38°C, 38 celsius
+        c_match = re.search(
+            r"\b(\d{2}(?:\.\d{1,2})?)\s*(?:°\s*c|deg(?:rees?)?\s*c|celsius|centigrade|c\b)",
+            lower,
+        )
+        if c_match:
             try:
-                temp_val = float(temp_match.group(1))
-                if 99.5 <= temp_val <= 108.0:
-                    if temp_val >= HIGH_FEVER_TEMP_F_THRESHOLD:
-                        return True
+                c_val = float(c_match.group(1))
+                if 34.0 <= c_val <= 44.0:
+                    f_val = round((c_val * 9.0 / 5.0) + 32.0, 2)
+                    return f_val, f"{c_val} C ({f_val} F)"
             except ValueError:
                 pass
 
-        keywords = [
-            "high fever", "tez bukhar", "kaduvaana kaichal", "koodiya pani",
-            "severe fever", "fever 101", "fever 102", "fever 103", "fever 104"
-        ]
-        if any(kw in text for kw in keywords):
-            return True
+        # 2. Explicit Fahrenheit or degree pattern: e.g. 100.4 F, 102 degrees, 101°
+        f_match = re.search(
+            r"\b(\d{2,3}(?:\.\d{1,2})?)\s*(?:°\s*f|deg(?:rees?)?\s*f|fahrenheit|degrees?|deg|°|f\b)",
+            lower,
+        )
+        if f_match:
+            try:
+                f_val = float(f_match.group(1))
+                if 94.0 <= f_val <= 108.0:
+                    return f_val, f"{f_val} F"
+            except ValueError:
+                pass
 
-        # Newborn / infant with any fever is high risk
+        # 3. Fever word directly followed by numeric reading: e.g. "fever 102", "temp 100.4", "bukhar 101"
+        ctx_match = re.search(
+            r"(?:fever|temp|temperature|bukhar|kaichal|pani)\s*(?:is|hai|:|=)?\s*(\d{2,3}(?:\.\d{1,2})?)\b(?!\s*(?:/|weeks?|months?|kg|tablets?|mg))",
+            lower,
+        )
+        if ctx_match:
+            try:
+                val = float(ctx_match.group(1))
+                if 34.0 <= val <= 44.0:
+                    f_val = round((val * 9.0 / 5.0) + 32.0, 2)
+                    return f_val, f"{val} C ({f_val} F)"
+                if 94.0 <= val <= 108.0:
+                    return val, f"{val} F"
+            except ValueError:
+                pass
+
+        return None
+
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
+        text = _combine_text(data)
         beneficiary_type = (data.get("beneficiary_type") or "").lower()
-        if beneficiary_type in ["newborn", "child"] and ("fever" in text or "bukhar" in text or "kaichal" in text or "pani" in text):
-            return True
 
-        return False
+        temp_info = self._extract_temperature_f(text)
+        if temp_info is not None:
+            temp_f, disp = temp_info
+            if temp_f >= HIGH_FEVER_TEMP_F_THRESHOLD:
+                return f"Temperature {disp}"
+            # Temperature explicitly measured and below threshold -> only flag if newborn/child with fever keywords
+            if beneficiary_type not in ("newborn", "child"):
+                return None
 
-    def _combine_text(self, data: dict[str, Any]) -> str:
-        symptoms = " ".join(data.get("symptoms") or [])
-        raw = data.get("raw_transcript") or ""
-        return f"{symptoms} {raw}"
+        # High fever phrases (always trigger if non-negated)
+        high_fever_kw = [
+            "high fever",
+            "tez bukhar",
+            "kaduvaana kaichal",
+            "koodiya pani",
+            "severe fever",
+            "तेज बुखार",
+            "കടുത്ത പനി",
+            "கடும் காய்ச்சல்",
+        ]
+        hf_match = _find_non_negated_match(text, high_fever_kw)
+        if hf_match:
+            return f'Phrase: "{hf_match}"'
+
+        # Newborn / child with any non-negated fever symptom
+        if beneficiary_type in ("newborn", "child"):
+            nb_fever_kw = ["fever", "bukhar", "kaichal", "pani", "बुखार", "പനി", "காய்ச்சல்"]
+            nb_match = _find_non_negated_match(text, nb_fever_kw)
+            if nb_match:
+                return f'Newborn/child fever: "{nb_match}"'
+
+        return None
 
 
 class VeryLowHemoglobinRule(DangerSignRule):
-    """Rule 5: Very low hemoglobin (under 7.0 g/dL)."""
+    """Rule 5: Hemoglobin below 7.0 g/dL threshold."""
+
     def __init__(self):
         super().__init__(
             rule_id="RULE_VERY_LOW_HEMOGLOBIN",
@@ -201,30 +376,33 @@ class VeryLowHemoglobinRule(DangerSignRule):
             reason=(
                 f"Hemoglobin is below illustrative threshold (<{VERY_LOW_HEMOGLOBIN_THRESHOLD} g/dL). "
                 "Refer to Medical Officer for clinical management."
-            )
+            ),
         )
 
-    def evaluate(self, data: dict[str, Any]) -> bool:
+    def evaluate_trigger(self, data: dict[str, Any]) -> str | None:
         hb = data.get("hemoglobin")
         if hb is not None:
             try:
                 hb_val = float(hb)
-                return hb_val < VERY_LOW_HEMOGLOBIN_THRESHOLD
+                if hb_val < VERY_LOW_HEMOGLOBIN_THRESHOLD:
+                    return f"Hemoglobin {hb_val} g/dL"
+                return None
             except (ValueError, TypeError):
                 pass
-        
-        # Also check text for severe anemia statements
-        text = self._combine_text(data).lower()
-        keywords = ["severe anemia", "bahut kam hemoglobin", "khoon ki atyadhik kami", "hb 6", "hb 5", "hb 4"]
-        return any(kw in text for kw in keywords)
 
-    def _combine_text(self, data: dict[str, Any]) -> str:
-        symptoms = " ".join(data.get("symptoms") or [])
-        raw = data.get("raw_transcript") or ""
-        return f"{symptoms} {raw}"
+        text = _combine_text(data)
+        kw = [
+            "very low hemoglobin",
+            "bahut kam hemoglobin",
+            "khoon ki atyadhik kami",
+            "hb 6",
+            "hb 5",
+            "hb 4",
+        ]
+        match = _find_non_negated_match(text, kw)
+        return f'Phrase: "{match}"' if match else None
 
 
-# Registry of all deterministic danger rules
 DANGER_RULES: list[DangerSignRule] = [
     HighBloodPressureRule(),
     SevereBleedingRule(),
@@ -234,18 +412,30 @@ DANGER_RULES: list[DangerSignRule] = [
     VeryLowHemoglobinRule(),
 ]
 
-def evaluate_danger_signs(record: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Evaluates the record against all deterministic danger rules.
-    
-    Returns:
-        (danger_flags, danger_reasons): lists of triggered rule names and explanations.
-    """
-    flags: list[str] = []
-    reasons: list[str] = []
+
+def evaluate_danger_signs_detailed(record: dict[str, Any]) -> list[dict[str, str]]:
+    """Evaluates all deterministic danger rules and returns ordered, deduplicated details."""
+    details: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
 
     for rule in DANGER_RULES:
-        if rule.evaluate(record):
-            flags.append(rule.name)
-            reasons.append(rule.reason)
+        if rule.rule_id in seen_ids:
+            continue
+        trigger = rule.evaluate_trigger(record)
+        if trigger is not None:
+            seen_ids.add(rule.rule_id)
+            details.append(
+                {
+                    "rule_id": rule.rule_id,
+                    "flag": rule.name,
+                    "reason": rule.reason,
+                    "trigger": trigger,
+                }
+            )
+    return details
 
-    return flags, reasons
+
+def evaluate_danger_signs(record: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Evaluates the record against all deterministic danger rules."""
+    details = evaluate_danger_signs_detailed(record)
+    return [d["flag"] for d in details], [d["reason"] for d in details]

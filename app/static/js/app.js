@@ -397,9 +397,22 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Danger Signs Banner
+    // Danger Signs Banner (with exact trigger aid for worker verification)
     dangerList.innerHTML = '';
-    if (result.danger_flags && result.danger_flags.length > 0) {
+    if (result.danger_details && result.danger_details.length > 0) {
+      dangerBanner.classList.remove('hidden');
+      result.danger_details.forEach(detail => {
+        const li = document.createElement('li');
+        const reasonSpan = document.createElement('span');
+        reasonSpan.textContent = detail.reason + ' ';
+        const triggerBadge = document.createElement('span');
+        triggerBadge.className = 'badge badge-warning';
+        triggerBadge.textContent = `Triggered by: ${detail.trigger}`;
+        li.appendChild(reasonSpan);
+        li.appendChild(triggerBadge);
+        dangerList.appendChild(li);
+      });
+    } else if (result.danger_flags && result.danger_flags.length > 0) {
       dangerBanner.classList.remove('hidden');
       result.danger_reasons.forEach(reason => {
         const li = document.createElement('li');
