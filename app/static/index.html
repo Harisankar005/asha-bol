@@ -36,37 +36,41 @@
   </div>
 
   <!-- Navigation bar -->
-  <nav class="main-nav">
-    <button class="nav-tab active" data-tab="record-tab">
-      <span class="tab-icon">🎙️</span> 1. Record Visit
+  <nav class="main-nav" role="tablist" aria-label="ASHA Bol Sections">
+    <button class="nav-tab active" data-tab="record-tab" role="tab" aria-selected="true" aria-controls="record-tab">
+      <span class="tab-icon" aria-hidden="true">🎙️</span> 1. Record Visit
     </button>
-    <button class="nav-tab" data-tab="visits-tab">
-      <span class="tab-icon">📋</span> 2. Visits List (<span id="visits-count">0</span>)
+    <button class="nav-tab" data-tab="visits-tab" role="tab" aria-selected="false" aria-controls="visits-tab">
+      <span class="tab-icon" aria-hidden="true">📋</span> 2. Visits List (<span id="visits-count">0</span>)
     </button>
-    <button class="nav-tab" data-tab="flagged-tab">
-      <span class="tab-icon">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
+    <button class="nav-tab" data-tab="flagged-tab" role="tab" aria-selected="false" aria-controls="flagged-tab">
+      <span class="tab-icon" aria-hidden="true">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
     </button>
-    <button class="nav-tab" data-tab="export-tab">
-      <span class="tab-icon">📊</span> 4. Export & Data
+    <button class="nav-tab" data-tab="export-tab" role="tab" aria-selected="false" aria-controls="export-tab">
+      <span class="tab-icon" aria-hidden="true">📊</span> 4. Export & Data
     </button>
   </nav>
 
   <main class="main-container">
-    <!-- SYSTEM ERROR ALERTS (Permission / Unsupported / Offline) -->
-    <div id="offline-alert" class="alert alert-warning hidden">
-      📡 <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition may be paused, but you can type/edit notes and deterministic parsing remains fully functional locally.
+    <!-- SYSTEM ERROR ALERTS (Permission / Unsupported / Offline / Speech Errors) -->
+    <div id="offline-alert" class="alert alert-warning hidden" role="status" aria-live="polite">
+      📡 <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition and server extraction require network connectivity, while your typed transcript stays preserved.
     </div>
 
-    <div id="permission-alert" class="alert alert-danger hidden">
+    <div id="permission-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive">
       🎤 <strong>Microphone Permission Denied:</strong> Please click the camera/microphone icon in your browser address bar and select "Allow" to enable voice recording. You can also type notes manually in the box below.
     </div>
 
-    <div id="browser-warning" class="alert alert-warning hidden">
+    <div id="speech-error-alert" class="alert alert-warning hidden" role="alert" aria-live="assertive"></div>
+
+    <div id="action-error-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive"></div>
+
+    <div id="browser-warning" class="alert alert-warning hidden" role="status" aria-live="polite">
       🌐 <strong>Browser Speech Notice:</strong> Your browser does not support the Web Speech API natively. Please open in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for speech recognition, or enter text in the box below.
     </div>
 
     <!-- TOAST NOTIFICATION -->
-    <div id="toast-message" class="toast hidden"></div>
+    <div id="toast-message" class="toast hidden" role="status" aria-live="polite"></div>
 
     <!-- SECTION 1: RECORD VISIT TAB -->
     <section id="record-tab" class="tab-pane active">
@@ -186,7 +190,7 @@
         </div>
 
         <!-- Danger Signs Alert Banner -->
-        <div id="danger-banner" class="danger-banner hidden">
+        <div id="danger-banner" class="danger-banner hidden" role="alert" aria-live="assertive">
           <div class="danger-banner-header">
             <span class="danger-icon">🚨</span>
             <h3>CRITICAL DANGER SIGNS DETECTED</h3>
@@ -308,6 +312,11 @@
               </tr>
             </tbody>
           </table>
+        </div>
+        <div id="visits-pagination" class="pagination-bar hidden">
+          <button id="prev-page-btn" type="button" class="btn btn-sm btn-secondary">← Previous</button>
+          <span id="page-info-label" class="page-info-label"></span>
+          <button id="next-page-btn" type="button" class="btn btn-sm btn-secondary">Next →</button>
         </div>
       </div>
     </section>

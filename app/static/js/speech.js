@@ -1,6 +1,6 @@
 /**
  * ASHA Bol - Speech-to-Text Adapter
- * 
+ *
  * Default implementation wraps Browser Web Speech API (SpeechRecognition).
  * Modular interface allows swapping with other speech providers in future.
  */
@@ -19,6 +19,8 @@ class SpeechRecognitionAdapter {
 
     this.recognition = null;
     this.isListening = false;
+    this.isStarting = false;
+    this.pendingStop = false;
     this.finalTranscript = '';
     this.lastFinalChunk = '';
     this.lastFinalTimestamp = 0;
@@ -48,7 +50,6 @@ class SpeechRecognitionAdapter {
    */
   init() {
     if (!SpeechRecognitionAdapter.isSupported()) {
-      console.warn('SpeechRecognition API is not supported in this browser environment.');
       return;
     }
 
@@ -59,6 +60,18 @@ class SpeechRecognitionAdapter {
     this.recognition.lang = this.options.language;
 
     this.recognition.onstart = () => {
+      this.isStarting = false;
+      if (this.pendingStop) {
+        this.pendingStop = false;
+        this.isListening = false;
+        try {
+          this.recognition.stop();
+        } catch (_) {
+          // Ignore stop errors during immediate abort
+        }
+        this.options.onEnd();
+        return;
+      }
       this.isListening = true;
       this.options.onStart();
     };
@@ -70,7 +83,7 @@ class SpeechRecognitionAdapter {
         const transcript = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
           const trimmed = transcript.trim();
-          
+
           // Drop duplicate chunk if exactly equal to previous and arrived within 1000ms
           if (SpeechRecognitionAdapter.shouldDropChunk(trimmed, this.lastFinalChunk, now, this.lastFinalTimestamp)) {
             continue;
@@ -92,12 +105,16 @@ class SpeechRecognitionAdapter {
     };
 
     this.recognition.onerror = (event) => {
-      console.error('Speech recognition error:', event.error);
-      this.options.onError(event.error);
+      this.isListening = false;
+      this.isStarting = false;
+      this.pendingStop = false;
+      this.options.onError(event.error || 'unknown');
     };
 
     this.recognition.onend = () => {
       this.isListening = false;
+      this.isStarting = false;
+      this.pendingStop = false;
       this.options.onEnd();
     };
   }
@@ -123,25 +140,36 @@ class SpeechRecognitionAdapter {
       this.options.onError('not_supported');
       return;
     }
-    if (this.isListening) return;
+    if (this.isListening || this.isStarting) return;
 
+    this.isStarting = true;
+    this.pendingStop = false;
     try {
       this.recognition.start();
     } catch (e) {
-      console.error('Failed to start recognition:', e);
-      this.options.onError(e.message);
+      this.isStarting = false;
+      this.isListening = false;
+      this.options.onError(e.message || 'start_failed');
     }
   }
 
   /**
-   * Stop recording / listening
+   * Stop recording / listening (safe under rapid start/stop toggling)
    */
   stop() {
-    if (!this.recognition || !this.isListening) return;
+    if (!this.recognition) return;
+    if (!this.isListening && !this.isStarting) return;
+
+    if (this.isStarting && !this.isListening) {
+      this.pendingStop = true;
+    }
+    this.isListening = false;
     try {
       this.recognition.stop();
-    } catch (e) {
-      console.error('Failed to stop recognition:', e);
+    } catch (_) {
+      this.isStarting = false;
+      this.pendingStop = false;
+      this.options.onEnd();
     }
   }
 
@@ -160,5 +188,4 @@ class SpeechRecognitionAdapter {
   }
 }
 
-// Export to window
 window.SpeechRecognitionAdapter = SpeechRecognitionAdapter;

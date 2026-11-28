@@ -11,6 +11,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const extractionEngineLabel = document.getElementById('extraction-engine-label');
   const offlineAlert = document.getElementById('offline-alert');
   const permissionAlert = document.getElementById('permission-alert');
+  const speechErrorAlert = document.getElementById('speech-error-alert');
+  const actionErrorAlert = document.getElementById('action-error-alert');
   const browserWarning = document.getElementById('browser-warning');
   const toastMessage = document.getElementById('toast-message');
 
@@ -61,15 +63,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const fieldActions = document.getElementById('field-actions');
   const fieldRawTranscript = document.getElementById('field-raw-transcript');
 
-  // Elements: Visits List & Flagged
+  // Elements: Visits List, Pagination & Flagged
   const visitsTbody = document.getElementById('visits-tbody');
   const refreshVisitsBtn = document.getElementById('refresh-visits-btn');
   const flaggedCardsContainer = document.getElementById('flagged-cards-container');
   const flaggedBadgeCount = document.getElementById('flagged-badge-count');
   const seedBox = document.getElementById('seed-box');
   const seedDataBtn = document.getElementById('seed-data-btn');
+  const dueFollowupsCard = document.getElementById('due-followups-card');
+  const dueBadgeCount = document.getElementById('due-badge-count');
+  const dueListContainer = document.getElementById('due-list-container');
+  const visitsPagination = document.getElementById('visits-pagination');
+  const prevPageBtn = document.getElementById('prev-page-btn');
+  const nextPageBtn = document.getElementById('next-page-btn');
+  const pageInfoLabel = document.getElementById('page-info-label');
 
   // App State
+  const PAGE_SIZE = 50;
+  let allVisitsCache = [];
+  let currentPage = 1;
   let speechAdapter = null;
   let serverHealth = null;
   let consentGiven = false;
@@ -77,8 +89,37 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentIdempotencyKey = null;
 
   // -------------------------------------------------------------
-  // Date Helpers (Asia/Kolkata & DD/MM/YYYY en-IN formatting)
+  // DOM & Date Helpers (XSS-safe DOM builders + Asia/Kolkata DD/MM/YYYY)
   // -------------------------------------------------------------
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function showActionError(msg) {
+    if (!actionErrorAlert) return;
+    if (!msg) {
+      actionErrorAlert.textContent = '';
+      actionErrorAlert.classList.add('hidden');
+      return;
+    }
+    actionErrorAlert.textContent = msg;
+    actionErrorAlert.classList.remove('hidden');
+  }
+
+  function showSpeechError(msg) {
+    if (!speechErrorAlert) return;
+    if (!msg) {
+      speechErrorAlert.textContent = '';
+      speechErrorAlert.classList.add('hidden');
+      return;
+    }
+    speechErrorAlert.textContent = msg;
+    speechErrorAlert.classList.remove('hidden');
+  }
+
   function getTodayLocalStr() {
     if (serverHealth && serverHealth.today_local) {
       return serverHealth.today_local;
@@ -141,7 +182,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
       serverHealth = data;
 
-      if (data.services.gemini_configured) {
+      if (data.status === 'degraded') {
+        serviceBadge.className = 'badge badge-danger';
+        serviceBadge.textContent = 'Storage Degraded';
+      } else if (data.services.gemini_configured) {
         serviceBadge.className = 'badge badge-success';
         serviceBadge.textContent = `Gemini AI (${data.services.gemini_model || 'gemini-2.5-flash'})`;
         extractionEngineLabel.textContent = `Google Gemini (${data.services.gemini_model || 'gemini-2.5-flash'}) with JSON Schema`;
@@ -151,7 +195,6 @@ document.addEventListener('DOMContentLoaded', () => {
         extractionEngineLabel.textContent = 'Deterministic Rule-Based Parser (Fallback)';
       }
 
-      // Show Load Synthetic Sample Data card ONLY when DEMO_MODE=true
       if (seedBox) {
         if (data.demo_mode) {
           seedBox.classList.remove('hidden');
@@ -159,8 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
           seedBox.classList.add('hidden');
         }
       }
-    } catch (err) {
-      console.warn('Backend connection error:', err);
+    } catch (_) {
       serviceBadge.className = 'badge badge-danger';
       serviceBadge.textContent = 'Server Offline';
       extractionEngineLabel.textContent = 'Offline';
@@ -175,6 +217,8 @@ document.addEventListener('DOMContentLoaded', () => {
       networkBadge.className = 'badge badge-success';
       networkBadge.textContent = 'Online';
       offlineAlert.classList.add('hidden');
+      showActionError(null);
+      checkHealth();
     } else {
       networkBadge.className = 'badge badge-warning';
       networkBadge.textContent = 'Offline';
@@ -190,13 +234,18 @@ document.addEventListener('DOMContentLoaded', () => {
   tabs.forEach(tab => {
     tab.addEventListener('click', () => {
       const targetTabId = tab.getAttribute('data-tab');
-      tabs.forEach(t => t.classList.remove('active'));
+      tabs.forEach(t => {
+        t.classList.remove('active');
+        t.setAttribute('aria-selected', 'false');
+      });
       tabPanes.forEach(p => p.classList.remove('active'));
 
       tab.classList.add('active');
+      tab.setAttribute('aria-selected', 'true');
       const targetPane = document.getElementById(targetTabId);
       if (targetPane) targetPane.classList.add('active');
 
+      showActionError(null);
       if (targetTabId === 'visits-tab' || targetTabId === 'flagged-tab') {
         loadVisits();
       }
@@ -215,7 +264,6 @@ document.addEventListener('DOMContentLoaded', () => {
     consentScreen.classList.remove('hidden');
   }
 
-  // Enforce unchecked state on initial load and browser back/forward cache restore
   resetConsentState();
   window.addEventListener('pageshow', resetConsentState);
 
@@ -250,6 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
         micBtn.classList.add('recording');
         micStatusLabel.textContent = 'Listening... Speak your visit note';
         permissionAlert.classList.add('hidden');
+        showSpeechError(null);
       },
       onEnd: () => {
         micBtn.classList.remove('recording');
@@ -263,13 +312,23 @@ document.addEventListener('DOMContentLoaded', () => {
         micStatusLabel.textContent = 'Click to Retry';
         if (err === 'not-allowed' || err === 'permission-denied') {
           permissionAlert.classList.remove('hidden');
-        } else if (err !== 'no-speech') {
-          console.warn('Speech recognition warning/error:', err);
+          showSpeechError(null);
+        } else if (err === 'no-speech') {
+          showSpeechError('No speech detected. Check your microphone and speak clearly, or type in the text box below.');
+        } else if (err === 'aborted') {
+          showSpeechError('Voice recording stopped.');
+        } else if (err === 'network') {
+          showSpeechError('Speech service network error. Browser speech recognition requires internet; you can type your note directly below.');
+        } else if (err === 'language-not-supported') {
+          showSpeechError(`Selected language (${languageSelect.value}) is not supported by this browser speech engine. Please type your note directly below.`);
+        } else {
+          showSpeechError(`Voice input error (${err}). You can type or edit your note in the text box below.`);
         }
       }
     });
 
     languageSelect.addEventListener('change', () => {
+      showSpeechError(null);
       if (speechAdapter) {
         speechAdapter.setLanguage(languageSelect.value);
       }
@@ -277,9 +336,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     micBtn.addEventListener('click', () => {
       if (!speechAdapter) return;
-      if (speechAdapter.isListening) {
+      if (speechAdapter.isListening || speechAdapter.isStarting) {
         speechAdapter.stop();
+        micBtn.classList.remove('recording');
+        micStatusLabel.textContent = 'Click to Start Speaking';
       } else {
+        showSpeechError(null);
+        permissionAlert.classList.add('hidden');
         speechAdapter.setTranscript(transcriptInput.value);
         speechAdapter.start();
       }
@@ -299,6 +362,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       transcriptInput.value = sampleText;
       if (speechAdapter) speechAdapter.setTranscript(sampleText);
+      showActionError(null);
     });
   });
 
@@ -306,24 +370,34 @@ document.addEventListener('DOMContentLoaded', () => {
     transcriptInput.value = '';
     if (speechAdapter) speechAdapter.resetTranscript();
     reviewCard.classList.add('hidden');
+    showActionError(null);
+    showSpeechError(null);
   });
 
   // -------------------------------------------------------------
   // 8. Extraction Step (POST /api/extract)
   // -------------------------------------------------------------
   parseBtn.addEventListener('click', async () => {
+    showActionError(null);
     const text = transcriptInput.value.trim();
     if (!text) {
-      alert('Please speak or type a visit note before extracting.');
+      showActionError('Please speak or type a visit note before extracting.');
+      transcriptInput.focus();
       return;
     }
 
-    if (speechAdapter && speechAdapter.isListening) {
+    if (!navigator.onLine) {
+      offlineAlert.classList.remove('hidden');
+      showActionError('You are currently offline. Cannot reach the extraction API right now; your typed transcript is preserved.');
+      return;
+    }
+
+    if (speechAdapter && (speechAdapter.isListening || speechAdapter.isStarting)) {
       speechAdapter.stop();
     }
 
     parseBtn.disabled = true;
-    parseBtn.innerHTML = '<span>⏳ Extracting & Checking Danger Signs...</span>';
+    parseBtn.textContent = '⏳ Extracting & Checking Danger Signs...';
 
     try {
       const res = await fetch('/api/extract', {
@@ -336,7 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.detail || 'Extraction failed');
       }
 
@@ -346,10 +420,11 @@ document.addEventListener('DOMContentLoaded', () => {
       reviewCard.classList.remove('hidden');
       reviewCard.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
-      alert(`Error during extraction: ${err.message}`);
+      const offlineMsg = !navigator.onLine ? ' (Offline)' : '';
+      showActionError(`Extraction failed${offlineMsg}: ${err.message}. Your transcript is preserved below.`);
     } finally {
       parseBtn.disabled = false;
-      parseBtn.innerHTML = '<span>⚡ Extract & Check Danger Signs</span>';
+      parseBtn.textContent = '⚡ Extract & Check Danger Signs';
     }
   });
 
@@ -367,7 +442,6 @@ document.addEventListener('DOMContentLoaded', () => {
     fieldActions.value = (ext.actions_taken || []).join(', ');
     fieldRawTranscript.textContent = ext.raw_transcript || transcriptInput.value;
 
-    // Parser engine badge
     if (result.engine === 'gemini') {
       parserTypeBadge.className = 'badge badge-success';
       parserTypeBadge.textContent = 'Engine: Google Gemini (Structured)';
@@ -378,12 +452,10 @@ document.addEventListener('DOMContentLoaded', () => {
       privacyBadge.classList.add('hidden');
     }
 
-    // Generate unique idempotency key per review session to prevent double-submit duplicates
     currentIdempotencyKey = (window.crypto && window.crypto.randomUUID)
       ? window.crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    // Fallback Notice (if Gemini failed/timed out)
     if (fallbackNotice) {
       if (result.fallback_notice) {
         fallbackNotice.textContent = `ℹ️ ${result.fallback_notice}`;
@@ -394,42 +466,31 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Plausibility Warnings Banner
     if (plausibilityBanner && plausibilityList) {
-      plausibilityList.innerHTML = '';
+      plausibilityList.textContent = '';
       if (result.plausibility_warnings && result.plausibility_warnings.length > 0) {
         plausibilityBanner.classList.remove('hidden');
         result.plausibility_warnings.forEach(w => {
-          const li = document.createElement('li');
-          li.textContent = w;
-          plausibilityList.appendChild(li);
+          plausibilityList.appendChild(el('li', null, w));
         });
       } else {
         plausibilityBanner.classList.add('hidden');
       }
     }
 
-    // Danger Signs Banner (with exact trigger aid for worker verification)
-    dangerList.innerHTML = '';
+    dangerList.textContent = '';
     if (result.danger_details && result.danger_details.length > 0) {
       dangerBanner.classList.remove('hidden');
       result.danger_details.forEach(detail => {
         const li = document.createElement('li');
-        const reasonSpan = document.createElement('span');
-        reasonSpan.textContent = detail.reason + ' ';
-        const triggerBadge = document.createElement('span');
-        triggerBadge.className = 'badge badge-warning';
-        triggerBadge.textContent = `Triggered by: ${detail.trigger}`;
-        li.appendChild(reasonSpan);
-        li.appendChild(triggerBadge);
+        li.appendChild(el('span', null, `${detail.reason} `));
+        li.appendChild(el('span', 'badge badge-warning', `Triggered by: ${detail.trigger}`));
         dangerList.appendChild(li);
       });
     } else if (result.danger_flags && result.danger_flags.length > 0) {
       dangerBanner.classList.remove('hidden');
       result.danger_reasons.forEach(reason => {
-        const li = document.createElement('li');
-        li.textContent = reason;
-        dangerList.appendChild(li);
+        dangerList.appendChild(el('li', null, reason));
       });
     } else {
       dangerBanner.classList.add('hidden');
@@ -438,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   cancelReviewBtn.addEventListener('click', () => {
     reviewCard.classList.add('hidden');
+    showActionError(null);
     transcriptInput.scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -445,19 +507,19 @@ document.addEventListener('DOMContentLoaded', () => {
   // 9. Confirm & Save Step (POST /api/visits)
   // -------------------------------------------------------------
   confirmSaveBtn.addEventListener('click', async () => {
+    showActionError(null);
     const name = fieldName.value.trim();
     if (!name) {
-      alert('Beneficiary Name is missing. Please enter the beneficiary name before confirming.');
+      showActionError('Beneficiary Name is missing. Please enter the beneficiary name before confirming.');
       fieldName.focus();
       return;
     }
 
     if (!consentGiven) {
-      alert('Verbal consent has not been confirmed. Please complete the consent step.');
+      showActionError('Verbal consent has not been confirmed. Please complete Step 1 consent.');
       return;
     }
 
-    // Parse symptoms & actions from comma-separated inputs
     const symptoms = fieldSymptoms.value.split(',').map(s => s.trim()).filter(Boolean);
     const actions = fieldActions.value.split(',').map(a => a.trim()).filter(Boolean);
 
@@ -482,7 +544,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     confirmSaveBtn.disabled = true;
-    confirmSaveBtn.innerHTML = '<span>Saving...</span>';
+    confirmSaveBtn.textContent = 'Saving...';
 
     try {
       const res = await fetch('/api/visits', {
@@ -492,60 +554,65 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || 'Failed to save visit');
       }
 
       const saveRes = await res.json();
-      showToast(`✅ Visit for ${name} confirmed and saved successfully!`);
+      if (saveRes.status === 'duplicate_ignored') {
+        showToast(`Visit for ${name} was already saved.`);
+      } else {
+        showToast(`✅ Visit for ${name} confirmed and saved successfully!`);
+      }
 
-      // Reset record form & transcript
       transcriptInput.value = '';
       if (speechAdapter) speechAdapter.resetTranscript();
       reviewCard.classList.add('hidden');
 
-      // Switch to Visits list tab to show the saved record
       const visitsTabBtn = document.querySelector('.nav-tab[data-tab="visits-tab"]');
       if (visitsTabBtn) visitsTabBtn.click();
     } catch (err) {
-      alert(`Save failed: ${err.message}`);
+      showActionError(`Save failed: ${err.message}`);
     } finally {
       confirmSaveBtn.disabled = false;
-      confirmSaveBtn.innerHTML = '<span>✅ Confirm & Save Visit Record</span>';
+      confirmSaveBtn.textContent = '✅ Confirm & Save Visit Record';
     }
   });
 
   // -------------------------------------------------------------
-  // 10. Load Saved Visits, Due Follow-ups & Flagged Cases
+  // 10. Load Saved Visits, Due Follow-ups & Flagged Cases (XSS-Safe DOM)
   // -------------------------------------------------------------
-  const dueFollowupsCard = document.getElementById('due-followups-card');
-  const dueBadgeCount = document.getElementById('due-badge-count');
-  const dueListContainer = document.getElementById('due-list-container');
-
   async function loadVisits() {
     try {
       const res = await fetch('/api/visits');
       if (!res.ok) {
         if (res.status === 403) {
-          visitsTbody.innerHTML = `<tr><td colspan="6" class="text-center">Access restricted: Admin token required or DEMO_MODE must be enabled.</td></tr>`;
+          visitsTbody.textContent = '';
+          const tr = document.createElement('tr');
+          const td = el('td', 'text-center', 'Access restricted: Admin token required or DEMO_MODE must be enabled.');
+          td.colSpan = 6;
+          tr.appendChild(td);
+          visitsTbody.appendChild(tr);
+          if (visitsPagination) visitsPagination.classList.add('hidden');
           return;
         }
         throw new Error('Failed to load visits');
       }
 
-      const visits = await res.json();
-      renderVisitsTable(visits);
-      renderDueFollowups(visits);
-      renderFlaggedCases(visits);
-    } catch (err) {
-      console.warn('Could not load visits:', err);
+      allVisitsCache = await res.json();
+      currentPage = 1;
+      renderVisitsPage();
+      renderDueFollowups(allVisitsCache);
+      renderFlaggedCases(allVisitsCache);
+    } catch (_) {
+      // Quietly avoid console noise when offline or during transient reload
     }
   }
 
   function renderDueFollowups(visits) {
     const todayStr = getTodayLocalStr();
     const dueVisits = visits.filter(v => v.next_visit_date && v.next_visit_date <= todayStr);
-    
+
     if (!dueFollowupsCard) return;
 
     if (dueVisits.length === 0) {
@@ -555,105 +622,159 @@ document.addEventListener('DOMContentLoaded', () => {
 
     dueFollowupsCard.classList.remove('hidden');
     dueBadgeCount.textContent = dueVisits.length;
-    dueListContainer.innerHTML = '';
+    dueListContainer.textContent = '';
 
     dueVisits.forEach(v => {
       const isOverdue = v.next_visit_date < todayStr;
       const tagClass = isOverdue ? 'due-tag-overdue' : 'due-tag-today';
       const tagLabel = isOverdue ? `Overdue (${formatDateIN(v.next_visit_date)})` : `Due Today (${formatDateIN(v.next_visit_date)})`;
 
-      const item = document.createElement('div');
-      item.className = 'due-item';
-      item.innerHTML = `
-        <div>
-          <strong>${escapeHtml(v.beneficiary_name || 'Unnamed')}</strong> (${escapeHtml(v.beneficiary_type)}) 
-          <span style="color: #64748b; font-size: 0.8rem;">• ${escapeHtml(v.visit_type || 'Follow-up')}</span>
-        </div>
-        <span class="${tagClass}">${tagLabel}</span>
-      `;
+      const item = el('div', 'due-item');
+      const left = document.createElement('div');
+      left.appendChild(el('strong', null, v.beneficiary_name || 'Unnamed'));
+      left.appendChild(document.createTextNode(` (${v.beneficiary_type}) `));
+      const meta = el('span', null, `• ${v.visit_type || 'Follow-up'}`);
+      meta.style.color = '#475569';
+      meta.style.fontSize = '0.8rem';
+      left.appendChild(meta);
+
+      item.appendChild(left);
+      item.appendChild(el('span', tagClass, tagLabel));
       dueListContainer.appendChild(item);
     });
   }
 
-  function renderVisitsTable(visits) {
-    visitsCount.textContent = visits.length;
-    if (visits.length === 0) {
-      visitsTbody.innerHTML = `<tr><td colspan="6" class="text-center">No visits recorded yet. Record a visit above.</td></tr>`;
+  function renderVisitsPage() {
+    const total = allVisitsCache.length;
+    visitsCount.textContent = total;
+    visitsTbody.textContent = '';
+
+    if (total === 0) {
+      const tr = document.createElement('tr');
+      const td = el('td', 'text-center', 'No visits recorded yet. Record a visit above.');
+      td.colSpan = 6;
+      tr.appendChild(td);
+      visitsTbody.appendChild(tr);
+      if (visitsPagination) visitsPagination.classList.add('hidden');
       return;
     }
 
-    visitsTbody.innerHTML = '';
-    visits.forEach((v, index) => {
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const startIdx = (currentPage - 1) * PAGE_SIZE;
+    const pageVisits = allVisitsCache.slice(startIdx, startIdx + PAGE_SIZE);
+
+    if (visitsPagination) {
+      if (total > PAGE_SIZE) {
+        visitsPagination.classList.remove('hidden');
+        pageInfoLabel.textContent = `Showing ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} of ${total} (Page ${currentPage}/${totalPages})`;
+        prevPageBtn.disabled = currentPage <= 1;
+        nextPageBtn.disabled = currentPage >= totalPages;
+      } else {
+        visitsPagination.classList.add('hidden');
+      }
+    }
+
+    pageVisits.forEach((v, idx) => {
       const dateStr = formatDateIN(v.created_at);
       const nextDueStr = formatDateIN(v.next_visit_date);
       const bpStr = (v.bp_systolic && v.bp_diastolic) ? `${v.bp_systolic}/${v.bp_diastolic} mmHg` : 'Not recorded';
       const hbStr = v.hemoglobin ? `${v.hemoglobin} g/dL` : 'Not recorded';
-      
-      const dangerIcon = v.has_danger_signs 
-        ? `<span class="badge badge-danger">🚨 Danger Flag (${v.danger_flags.length})</span>`
-        : `<span class="badge badge-success">Normal</span>`;
 
-      // Main Row
-      const tr = document.createElement('tr');
-      tr.className = 'visit-row';
-      tr.setAttribute('data-target', `detail-row-${index}`);
-      tr.innerHTML = `
-        <td><strong>${escapeHtml(v.beneficiary_name || 'Unnamed')}</strong></td>
-        <td><span class="badge badge-info">${escapeHtml(v.beneficiary_type)}</span></td>
-        <td>${dateStr}</td>
-        <td>${dangerIcon}</td>
-        <td>${nextDueStr}</td>
-        <td><button type="button" class="expand-btn"><span>Expand</span> ▼</button></td>
-      `;
+      const tr = el('tr', 'visit-row');
+      const tdName = document.createElement('td');
+      tdName.appendChild(el('strong', null, v.beneficiary_name || 'Unnamed'));
 
-      // Expandable Detail Row
-      const detailTr = document.createElement('tr');
-      detailTr.id = `detail-row-${index}`;
-      detailTr.className = 'visit-details-row hidden';
-      
-      let dangerReasonsHtml = '';
-      if (v.danger_reasons && v.danger_reasons.length > 0) {
-        dangerReasonsHtml = `
-          <div class="danger-banner" style="margin: 0.5rem 0;">
-            <strong>🚨 Triggered Danger Sign Explanations:</strong>
-            <ul style="margin: 0.35rem 0 0 1rem;">
-              ${v.danger_reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
-            </ul>
-          </div>
-        `;
+      const tdType = document.createElement('td');
+      tdType.appendChild(el('span', 'badge badge-info', v.beneficiary_type));
+
+      const tdDate = el('td', null, dateStr);
+
+      const tdDanger = document.createElement('td');
+      if (v.has_danger_signs) {
+        tdDanger.appendChild(el('span', 'badge badge-danger', `🚨 Danger Flag (${v.danger_flags.length})`));
+      } else {
+        tdDanger.appendChild(el('span', 'badge badge-success', 'Normal'));
       }
 
-      detailTr.innerHTML = `
-        <td colspan="6">
-          <div class="details-grid">
-            <div class="details-box">
-              <strong>Vitals & Health Metrics</strong>
-              <p>Blood Pressure: <strong>${bpStr}</strong></p>
-              <p>Hemoglobin: <strong>${hbStr}</strong></p>
-              ${v.pregnancy_months ? `<p>Gestational Age: <strong>${v.pregnancy_months} Months</strong></p>` : ''}
-              <p>Visit Type: <em>${escapeHtml(v.visit_type || 'Routine Community Visit')}</em></p>
-            </div>
-            <div class="details-box">
-              <strong>Symptoms & Interventions</strong>
-              <p>Symptoms: ${(v.symptoms || []).join(', ') || 'None reported'}</p>
-              <p>Actions Taken: ${(v.actions_taken || []).join(', ') || 'None reported'}</p>
-              <p>Spoken Language: <code>${escapeHtml(v.language || 'hi-IN')}</code></p>
-              <p>Consent: <span class="badge badge-success">Verbal Consent Obtained</span></p>
-            </div>
-          </div>
-          ${dangerReasonsHtml}
-          <div class="raw-transcript-view" style="margin-top: 0.75rem;">
-            <strong>Original Spoken Transcript:</strong> "${escapeHtml(v.raw_transcript)}"
-          </div>
-        </td>
-      `;
+      const tdNext = el('td', null, nextDueStr);
 
-      // Toggle row expansion on click
+      const tdAction = document.createElement('td');
+      const expandBtn = el('button', 'expand-btn');
+      expandBtn.type = 'button';
+      const expandText = el('span', null, 'Expand');
+      expandBtn.appendChild(expandText);
+      expandBtn.appendChild(document.createTextNode(' ▼'));
+      tdAction.appendChild(expandBtn);
+
+      tr.append(tdName, tdType, tdDate, tdDanger, tdNext, tdAction);
+
+      // Expandable Detail Row (100% textContent, zero untrusted HTML interpolation)
+      const detailTr = el('tr', 'visit-details-row hidden');
+      detailTr.id = `detail-row-${startIdx + idx}`;
+      const detailTd = document.createElement('td');
+      detailTd.colSpan = 6;
+
+      const grid = el('div', 'details-grid');
+
+      const box1 = el('div', 'details-box');
+      box1.appendChild(el('strong', null, 'Vitals & Health Metrics'));
+      const pBp = document.createElement('p');
+      pBp.appendChild(document.createTextNode('Blood Pressure: '));
+      pBp.appendChild(el('strong', null, bpStr));
+      const pHb = document.createElement('p');
+      pHb.appendChild(document.createTextNode('Hemoglobin: '));
+      pHb.appendChild(el('strong', null, hbStr));
+      box1.append(pBp, pHb);
+      if (v.pregnancy_months) {
+        const pPm = document.createElement('p');
+        pPm.appendChild(document.createTextNode('Gestational Age: '));
+        pPm.appendChild(el('strong', null, `${v.pregnancy_months} Months`));
+        box1.appendChild(pPm);
+      }
+      const pVt = document.createElement('p');
+      pVt.appendChild(document.createTextNode('Visit Type: '));
+      pVt.appendChild(el('em', null, v.visit_type || 'Routine Community Visit'));
+      box1.appendChild(pVt);
+
+      const box2 = el('div', 'details-box');
+      box2.appendChild(el('strong', null, 'Symptoms & Interventions'));
+      box2.appendChild(el('p', null, `Symptoms: ${(v.symptoms || []).join(', ') || 'None reported'}`));
+      box2.appendChild(el('p', null, `Actions Taken: ${(v.actions_taken || []).join(', ') || 'None reported'}`));
+      const pLang = document.createElement('p');
+      pLang.appendChild(document.createTextNode('Spoken Language: '));
+      pLang.appendChild(el('code', null, v.language || 'hi-IN'));
+      const pCons = document.createElement('p');
+      pCons.appendChild(document.createTextNode('Consent: '));
+      pCons.appendChild(el('span', 'badge badge-success', 'Verbal Consent Obtained'));
+      box2.append(pLang, pCons);
+
+      grid.append(box1, box2);
+      detailTd.appendChild(grid);
+
+      if (v.danger_reasons && v.danger_reasons.length > 0) {
+        const dBox = el('div', 'danger-banner');
+        dBox.style.margin = '0.5rem 0';
+        dBox.appendChild(el('strong', null, '🚨 Triggered Danger Sign Explanations:'));
+        const ul = document.createElement('ul');
+        ul.style.margin = '0.35rem 0 0 1rem';
+        v.danger_reasons.forEach(r => ul.appendChild(el('li', null, r)));
+        dBox.appendChild(ul);
+        detailTd.appendChild(dBox);
+      }
+
+      const rawBox = el('div', 'raw-transcript-view');
+      rawBox.style.marginTop = '0.75rem';
+      rawBox.appendChild(el('strong', null, 'Original Spoken Transcript: '));
+      rawBox.appendChild(document.createTextNode(`"${v.raw_transcript || ''}"`));
+      detailTd.appendChild(rawBox);
+
+      detailTr.appendChild(detailTd);
+
       tr.addEventListener('click', () => {
         const isHidden = detailTr.classList.contains('hidden');
         detailTr.classList.toggle('hidden');
-        const btnSpan = tr.querySelector('.expand-btn span');
-        if (btnSpan) btnSpan.textContent = isHidden ? 'Collapse' : 'Expand';
+        expandText.textContent = isHidden ? 'Collapse' : 'Expand';
       });
 
       visitsTbody.appendChild(tr);
@@ -661,46 +782,91 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (prevPageBtn) {
+    prevPageBtn.addEventListener('click', () => {
+      if (currentPage > 1) {
+        currentPage -= 1;
+        renderVisitsPage();
+      }
+    });
+  }
+  if (nextPageBtn) {
+    nextPageBtn.addEventListener('click', () => {
+      const totalPages = Math.max(1, Math.ceil(allVisitsCache.length / PAGE_SIZE));
+      if (currentPage < totalPages) {
+        currentPage += 1;
+        renderVisitsPage();
+      }
+    });
+  }
+
   function renderFlaggedCases(visits) {
-    // Newest first
     const flagged = visits.filter(v => v.has_danger_signs);
     flaggedCount.textContent = flagged.length;
     flaggedBadgeCount.textContent = `${flagged.length} Cases Flagged`;
+    flaggedCardsContainer.textContent = '';
 
     if (flagged.length === 0) {
-      flaggedCardsContainer.innerHTML = `<div class="empty-state">No danger signs flagged so far. All beneficiaries stable.</div>`;
+      flaggedCardsContainer.appendChild(el('div', 'empty-state', 'No danger signs flagged so far. All beneficiaries stable.'));
       return;
     }
 
-    flaggedCardsContainer.innerHTML = '';
     flagged.forEach(f => {
-      const card = document.createElement('div');
-      card.className = 'flagged-card';
-      const reasonsHtml = (f.danger_reasons || []).map(r => `<li>${escapeHtml(r)}</li>`).join('');
+      const card = el('div', 'flagged-card');
+      const header = el('div', 'section-header');
+      const h3 = document.createElement('h3');
+      h3.appendChild(document.createTextNode('Beneficiary: '));
+      h3.appendChild(el('strong', null, f.beneficiary_name || 'Unnamed'));
+      h3.appendChild(document.createTextNode(` (${f.beneficiary_type})`));
+      header.appendChild(h3);
+      header.appendChild(el('span', 'badge badge-danger', '🚨 URGENT MO / PHC REFERRAL'));
+      card.appendChild(header);
+
+      const pVitals = document.createElement('p');
+      pVitals.appendChild(el('strong', null, 'Vitals: '));
+      pVitals.appendChild(document.createTextNode(
+        `BP: ${f.bp_systolic || '—'}/${f.bp_diastolic || '—'} mmHg | Hb: ${f.hemoglobin ? `${f.hemoglobin} g/dL` : 'Not recorded'}`
+      ));
+      card.appendChild(pVitals);
+
+      const pSymp = document.createElement('p');
+      pSymp.appendChild(el('strong', null, 'Symptoms: '));
+      pSymp.appendChild(document.createTextNode((f.symptoms || []).join(', ') || 'None reported'));
+      card.appendChild(pSymp);
+
+      const dBanner = el('div', 'danger-banner');
+      dBanner.style.margin = '0.5rem 0';
+      dBanner.appendChild(el('strong', null, 'Triggered Clinical Danger Signs:'));
+      const ul = document.createElement('ul');
+      ul.style.margin = '0.35rem 0 0 1rem';
+      (f.danger_reasons || []).forEach(r => ul.appendChild(el('li', null, r)));
+      dBanner.appendChild(ul);
+      card.appendChild(dBanner);
+
       const nextDueFormatted = f.next_visit_date ? formatDateIN(f.next_visit_date) : 'Immediate';
       const recordedFormatted = formatDateTimeIN(f.created_at);
-      
-      card.innerHTML = `
-        <div class="section-header">
-          <h3>Beneficiary: <strong>${escapeHtml(f.beneficiary_name || 'Unnamed')}</strong> (${escapeHtml(f.beneficiary_type)})</h3>
-          <span class="badge badge-danger">🚨 URGENT MO / PHC REFERRAL</span>
-        </div>
-        <p><strong>Vitals:</strong> BP: ${f.bp_systolic || '—'}/${f.bp_diastolic || '—'} mmHg | Hb: ${f.hemoglobin ? f.hemoglobin + ' g/dL' : '—'}</p>
-        <p><strong>Symptoms:</strong> ${(f.symptoms || []).join(', ') || 'None reported'}</p>
-        <div class="danger-banner" style="margin: 0.5rem 0;">
-          <strong>Triggered Clinical Danger Signs:</strong>
-          <ul style="margin: 0.35rem 0 0 1rem;">${reasonsHtml}</ul>
-        </div>
-        <p style="margin-top: 0.5rem;"><small><strong>Next Due:</strong> ${nextDueFormatted} | <strong>Recorded:</strong> ${recordedFormatted}</small></p>
-        <div class="raw-transcript-view" style="margin-top: 0.5rem;">
-          <small><strong>Note:</strong> "${escapeHtml(f.raw_transcript)}"</small>
-        </div>
-      `;
+      const pMeta = document.createElement('p');
+      pMeta.style.marginTop = '0.5rem';
+      const smallMeta = document.createElement('small');
+      smallMeta.appendChild(el('strong', null, 'Next Due: '));
+      smallMeta.appendChild(document.createTextNode(`${nextDueFormatted} | `));
+      smallMeta.appendChild(el('strong', null, 'Recorded: '));
+      smallMeta.appendChild(document.createTextNode(recordedFormatted));
+      pMeta.appendChild(smallMeta);
+      card.appendChild(pMeta);
+
+      const rawDiv = el('div', 'raw-transcript-view');
+      rawDiv.style.marginTop = '0.5rem';
+      const smallRaw = document.createElement('small');
+      smallRaw.appendChild(el('strong', null, 'Note: '));
+      smallRaw.appendChild(document.createTextNode(`"${f.raw_transcript || ''}"`));
+      rawDiv.appendChild(smallRaw);
+      card.appendChild(rawDiv);
+
       flaggedCardsContainer.appendChild(card);
     });
   }
 
-  // Seed Synthetic Demo Data Button (Idempotent, only visible in DEMO_MODE=true)
   if (seedDataBtn) {
     seedDataBtn.addEventListener('click', async () => {
       seedDataBtn.disabled = true;
@@ -716,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         await loadVisits();
       } catch (err) {
-        alert(`Seeding error: ${err.message}`);
+        showActionError(`Seeding error: ${err.message}`);
       } finally {
         seedDataBtn.disabled = false;
         seedDataBtn.textContent = 'Load Synthetic Sample Data';
@@ -725,12 +891,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (refreshVisitsBtn) refreshVisitsBtn.addEventListener('click', loadVisits);
-
-  // Helper escape HTML
-  function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
 
   // Initial runs
   updateNetworkStatus();

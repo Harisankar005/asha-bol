@@ -12,7 +12,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.config import get_app_today_str, settings
+from app.config import get_app_today_str, get_app_tz, settings
 
 logger = logging.getLogger(__name__)
 _DB_WRITE_LOCK = threading.Lock()
@@ -334,6 +334,24 @@ def sanitize_csv_cell(val: Any) -> str:
     return s
 
 
+def _format_csv_date_in(value: str | None, include_time: bool = False) -> str:
+    """Formats ISO date/timestamp strings to DD/MM/YYYY (en-IN) in APP_TIMEZONE."""
+    if not value:
+        return ""
+    s = str(value).strip()
+    if len(s) == 10 and s[4] == "-" and s[7] == "-":
+        # Pure YYYY-MM-DD
+        return f"{s[8:10]}/{s[5:7]}/{s[0:4]}"
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        local_dt = dt.astimezone(get_app_tz())
+        return local_dt.strftime("%d/%m/%Y %H:%M" if include_time else "%d/%m/%Y")
+    except ValueError:
+        return s
+
+
 def export_visits_to_csv() -> str:
     """Generates standard CSV content of all confirmed visits for reporting."""
     visits = get_all_visits()
@@ -342,7 +360,7 @@ def export_visits_to_csv() -> str:
 
     writer.writerow([
         "ID",
-        "Timestamp (UTC)",
+        f"Timestamp ({settings.app_timezone})",
         "Beneficiary Name",
         "Beneficiary Type",
         "Visit Type",
@@ -365,7 +383,7 @@ def export_visits_to_csv() -> str:
     for v in visits:
         row = [
             v.get("id"),
-            v.get("created_at"),
+            _format_csv_date_in(v.get("created_at"), include_time=True),
             v.get("beneficiary_name", ""),
             v.get("beneficiary_type", ""),
             v.get("visit_type", ""),
@@ -378,7 +396,7 @@ def export_visits_to_csv() -> str:
             "YES" if v.get("has_danger_signs") else "NO",
             "; ".join(v.get("danger_flags", [])),
             "; ".join(v.get("danger_reasons", [])),
-            v.get("next_visit_date") or "",
+            _format_csv_date_in(v.get("next_visit_date"), include_time=False),
             v.get("language", ""),
             "YES" if v.get("consent_given") else "NO",
             "YES" if v.get("confirmed") else "NO",
