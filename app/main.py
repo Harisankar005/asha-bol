@@ -1,23 +1,23 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, status, Request, Depends, Response
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
-from typing import List, Dict, Any
-from datetime import datetime, timezone
 
-from app.config import settings, get_app_today_str
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import get_app_today_str, settings
 from app.database import (
+    export_visits_to_csv,
+    get_all_audit_logs,
+    get_all_visits,
+    get_due_visits,
+    get_flagged_visits,
     init_db,
     save_visit_record,
-    get_all_visits,
-    get_flagged_visits,
-    get_due_visits,
-    get_all_audit_logs,
-    export_visits_to_csv,
 )
-from app.models import ExtractRequest, SaveVisitRequest, ExtractResponse
 from app.extractor import extract_visit_data
+from app.models import ExtractRequest, ExtractResponse, SaveVisitRequest
+
 
 def verify_admin_access(request: Request):
     """Enforces admin token check unless DEMO_MODE=true is configured."""
@@ -120,7 +120,7 @@ async def save_visit_endpoint(payload: SaveVisitRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to persist visit: {str(e)}"
-        )
+        ) from e
 
 @app.get("/api/visits", dependencies=[Depends(verify_admin_access)])
 async def list_visits():

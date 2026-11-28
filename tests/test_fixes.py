@@ -2,13 +2,14 @@
 import os
 import shutil
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import pytest
 from starlette.testclient import TestClient
 
+from app.config import get_app_today_str, settings
+from app.database import get_all_visits, get_connection, get_due_visits, init_db, save_visit_record
 from app.main import app
-from app.config import settings, get_app_today_str
-from app.database import init_db, get_connection, get_all_visits, get_due_visits, save_visit_record
 from app.seed import seed_database
 
 client = TestClient(app)
@@ -28,11 +29,11 @@ def clean_db():
 def test_ist_midnight_fixed_clock_due_and_seed():
     """Verify due/overdue and seed dates follow Asia/Kolkata around midnight IST (23:30 UTC vs 00:30 UTC)."""
     # 2026-11-27 23:30 UTC == 2026-11-28 05:00 IST (already Nov 28 in Kolkata, still Nov 27 in UTC)
-    utc_2330 = datetime(2026, 11, 27, 23, 30, tzinfo=timezone.utc)
+    utc_2330 = datetime(2026, 11, 27, 23, 30, tzinfo=UTC)
     # 2026-11-28 00:30 UTC == 2026-11-28 06:00 IST
-    utc_0030 = datetime(2026, 11, 28, 0, 30, tzinfo=timezone.utc)
+    utc_0030 = datetime(2026, 11, 28, 0, 30, tzinfo=UTC)
     # 2026-11-27 18:00 UTC == 2026-11-27 23:30 IST (just before IST midnight)
-    utc_1800 = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+    utc_1800 = datetime(2026, 11, 27, 18, 0, tzinfo=UTC)
 
     assert get_app_today_str(utc_1800) == "2026-11-27"
     assert get_app_today_str(utc_2330) == "2026-11-28"
@@ -104,8 +105,8 @@ def test_csv_card_text_and_no_hmis_mentions():
     index_path = os.path.join(BASE_DIR, "app", "static", "index.html")
     main_path = os.path.join(BASE_DIR, "app", "main.py")
 
-    html = open(index_path, "r", encoding="utf-8").read()
-    main_py = open(main_path, "r", encoding="utf-8").read()
+    html = open(index_path, encoding="utf-8").read()
+    main_py = open(main_path, encoding="utf-8").read()
 
     assert "Download all recorded visits in standard CSV format for offline reporting." in html
     assert "hmis" not in html.lower()
@@ -117,9 +118,9 @@ def test_consent_checkbox_unchecked_and_banner_visible():
     css_path = os.path.join(BASE_DIR, "app", "static", "css", "style.css")
     js_path = os.path.join(BASE_DIR, "app", "static", "js", "app.js")
 
-    html = open(index_path, "r", encoding="utf-8").read()
-    css = open(css_path, "r", encoding="utf-8").read()
-    js = open(js_path, "r", encoding="utf-8").read()
+    html = open(index_path, encoding="utf-8").read()
+    css = open(css_path, encoding="utf-8").read()
+    js = open(js_path, encoding="utf-8").read()
 
     # Consent checkbox must not have checked attribute and must disable browser autofill persistence
     assert 'id="consent-checkbox" autocomplete="off"' in html

@@ -2,21 +2,17 @@
 
 Tests all clinical observation rules, non-diagnostic phrasings, and boundary conditions.
 """
-import pytest
 from app.danger_rules import (
+    CLINICAL_DISCLAIMER,
     HighBloodPressureRule,
-    SevereBleedingRule,
+    HighFeverRule,
     NeurologicalDangerRule,
     ReducedFetalMovementRule,
-    HighFeverRule,
+    SevereBleedingRule,
     VeryLowHemoglobinRule,
     evaluate_danger_signs,
-    BP_SYSTOLIC_DANGER_THRESHOLD,
-    BP_DIASTOLIC_DANGER_THRESHOLD,
-    VERY_LOW_HEMOGLOBIN_THRESHOLD,
-    HIGH_FEVER_TEMP_F_THRESHOLD,
-    CLINICAL_DISCLAIMER,
 )
+
 
 def test_high_blood_pressure_boundary():
     """Rule 1: Blood pressure threshold tests (boundary cases: 139/89 vs 140/90, 118/76, 130/90)."""

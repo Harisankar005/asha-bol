@@ -6,7 +6,7 @@ This tool does not diagnose. It provides deterministic triage flags based on
 frontline observations to prompt standard national referral actions.
 """
 
-from typing import Dict, Any, List, Tuple
+from typing import Any
 
 # Clearly labelled clinical thresholds for demonstration
 BP_SYSTOLIC_DANGER_THRESHOLD = 140   # mmHg (≥140 indicates threshold)
@@ -26,7 +26,7 @@ class DangerSignRule:
         self.name = name
         self.reason = reason
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         raise NotImplementedError
 
 
@@ -46,7 +46,7 @@ class HighBloodPressureRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         systolic = data.get("bp_systolic")
         diastolic = data.get("bp_diastolic")
 
@@ -69,7 +69,7 @@ class SevereBleedingRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         text = self._combine_text(data).lower()
         keywords = [
             "heavy bleeding", "bleeding", "hemorrhage", "rakthasravam", 
@@ -77,7 +77,7 @@ class SevereBleedingRule(DangerSignRule):
         ]
         return any(kw in text for kw in keywords)
 
-    def _combine_text(self, data: Dict[str, Any]) -> str:
+    def _combine_text(self, data: dict[str, Any]) -> str:
         symptoms = " ".join(data.get("symptoms") or [])
         raw = data.get("raw_transcript") or ""
         return f"{symptoms} {raw}"
@@ -95,7 +95,7 @@ class NeurologicalDangerRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         text = self._combine_text(data).lower()
         
         # Convulsions / fits check
@@ -112,7 +112,7 @@ class NeurologicalDangerRule(DangerSignRule):
 
         return has_headache and has_vision
 
-    def _combine_text(self, data: Dict[str, Any]) -> str:
+    def _combine_text(self, data: dict[str, Any]) -> str:
         symptoms = " ".join(data.get("symptoms") or [])
         raw = data.get("raw_transcript") or ""
         return f"{symptoms} {raw}"
@@ -130,7 +130,7 @@ class ReducedFetalMovementRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         text = self._combine_text(data).lower()
         keywords = [
             "reduced fetal movement", "no fetal movement", "reduced movement", 
@@ -139,7 +139,7 @@ class ReducedFetalMovementRule(DangerSignRule):
         ]
         return any(kw in text for kw in keywords)
 
-    def _combine_text(self, data: Dict[str, Any]) -> str:
+    def _combine_text(self, data: dict[str, Any]) -> str:
         symptoms = " ".join(data.get("symptoms") or [])
         raw = data.get("raw_transcript") or ""
         return f"{symptoms} {raw}"
@@ -157,7 +157,7 @@ class HighFeverRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         text = self._combine_text(data).lower()
         
         # Check numerical fever in symptoms or text (e.g. 101, 102, 103, 104 F)
@@ -186,7 +186,7 @@ class HighFeverRule(DangerSignRule):
 
         return False
 
-    def _combine_text(self, data: Dict[str, Any]) -> str:
+    def _combine_text(self, data: dict[str, Any]) -> str:
         symptoms = " ".join(data.get("symptoms") or [])
         raw = data.get("raw_transcript") or ""
         return f"{symptoms} {raw}"
@@ -204,7 +204,7 @@ class VeryLowHemoglobinRule(DangerSignRule):
             )
         )
 
-    def evaluate(self, data: Dict[str, Any]) -> bool:
+    def evaluate(self, data: dict[str, Any]) -> bool:
         hb = data.get("hemoglobin")
         if hb is not None:
             try:
@@ -218,14 +218,14 @@ class VeryLowHemoglobinRule(DangerSignRule):
         keywords = ["severe anemia", "bahut kam hemoglobin", "khoon ki atyadhik kami", "hb 6", "hb 5", "hb 4"]
         return any(kw in text for kw in keywords)
 
-    def _combine_text(self, data: Dict[str, Any]) -> str:
+    def _combine_text(self, data: dict[str, Any]) -> str:
         symptoms = " ".join(data.get("symptoms") or [])
         raw = data.get("raw_transcript") or ""
         return f"{symptoms} {raw}"
 
 
 # Registry of all deterministic danger rules
-DANGER_RULES: List[DangerSignRule] = [
+DANGER_RULES: list[DangerSignRule] = [
     HighBloodPressureRule(),
     SevereBleedingRule(),
     NeurologicalDangerRule(),
@@ -234,14 +234,14 @@ DANGER_RULES: List[DangerSignRule] = [
     VeryLowHemoglobinRule(),
 ]
 
-def evaluate_danger_signs(record: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+def evaluate_danger_signs(record: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Evaluates the record against all deterministic danger rules.
     
     Returns:
         (danger_flags, danger_reasons): lists of triggered rule names and explanations.
     """
-    flags: List[str] = []
-    reasons: List[str] = []
+    flags: list[str] = []
+    reasons: list[str] = []
 
     for rule in DANGER_RULES:
         if rule.evaluate(record):

@@ -1,6 +1,6 @@
 """Unit tests for privacy de-identification and local field restoration."""
-import pytest
 from app.deidentify import deidentify_transcript, restore_extracted_name
+
 
 def test_deidentify_phone_number():
     """Verify phone numbers are masked before sending to LLM."""

@@ -7,14 +7,15 @@ Provides dual-engine extraction:
    (native and romanised scripts) as a fallback when no key is set or upon API failure.
 """
 
-import re
 import json
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, Any, Tuple, Optional, List
-from app.config import settings, get_app_now
-from app.deidentify import deidentify_transcript, restore_extracted_name
+import re
+from datetime import timedelta
+from typing import Any
+
+from app.config import get_app_now, settings
 from app.danger_rules import evaluate_danger_signs
+from app.deidentify import deidentify_transcript, restore_extracted_name
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ GEMINI_VISIT_SCHEMA = {
 # Fallback Rule-Based Parser (Deterministic & Multilingual)
 # ---------------------------------------------------------------------------
 
-def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]:
+def parse_rule_based(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
     """Deterministic extractor for Hindi, Malayalam, Tamil, and English mixes.
     
     Adheres strictly to the rule: Missing fields stay empty. Never guess.
@@ -83,7 +84,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
 
     # 1. Beneficiary Type & Pregnancy Months
     beneficiary_type = "other"
-    pregnancy_months: Optional[int] = None
+    pregnancy_months: int | None = None
     visit_type = "Routine Community Visit"
 
     # Months pattern: "8 months pregnant", "5 months", "8 maheene", "8 maasam", "8 maatham"
@@ -113,8 +114,8 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
         visit_type = "Child Health & Nutrition"
 
     # 2. Blood Pressure (e.g. "BP 130 by 90", "150/100", "BP 120 80", "140 by 90")
-    bp_systolic: Optional[int] = None
-    bp_diastolic: Optional[int] = None
+    bp_systolic: int | None = None
+    bp_diastolic: int | None = None
 
     bp_patterns = [
         r'(?:bp|blood\s*pressure)?\s*(\d{2,3})\s*(?:/|by|over|\s+)\s*(\d{2,3})',
@@ -135,7 +136,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
                 pass
 
     # 3. Hemoglobin (e.g. "Hb 10.5", "hemoglobin 6.8", "hb is 11")
-    hemoglobin: Optional[float] = None
+    hemoglobin: float | None = None
     hb_match = re.search(r'(?:hb|hemoglobin|haemoglobin|blood count)\s*(?:is|hai|aayi|:|=)?\s*(\d{1,2}(?:\.\d{1,2})?)', lower_text)
     if hb_match:
         try:
@@ -168,7 +169,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
                 break
 
     # 5. Symptoms Extraction
-    symptoms: List[str] = []
+    symptoms: list[str] = []
     symptom_triggers = [
         ("sar mein dard aur dhundhla dikh raha hai", ["Severe headache (sar mein dard)", "Blurred vision (dhundhla dikh raha hai)"]),
         ("sar mein dard", ["Headache (sar mein dard)"]),
@@ -197,7 +198,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
                     symptoms.append(s)
 
     # 6. Actions Taken
-    actions_taken: List[str] = []
+    actions_taken: list[str] = []
     action_triggers = [
         ("iron tablets given", "Iron & Folic Acid (IFA) tablets distributed"),
         ("iron tablets", "Iron tablets given"),
@@ -220,7 +221,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
                 actions_taken.append(act_text)
 
     # 7. Next Visit Date (computed in APP_TIMEZONE)
-    next_visit_date: Optional[str] = None
+    next_visit_date: str | None = None
     today = get_app_now()
     if "two weeks" in lower_text or "2 weeks" in lower_text or "do hafte" in lower_text:
         next_visit_date = (today + timedelta(days=14)).strftime("%Y-%m-%d")
@@ -249,7 +250,7 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> Dict[str, Any]
 # Google Gemini Extraction (Current official google-genai SDK)
 # ---------------------------------------------------------------------------
 
-def parse_with_gemini(transcript: str, language: str = "hi-IN") -> Dict[str, Any]:
+def parse_with_gemini(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
     """Calls Gemini API using google-genai with JSON schema and de-identification."""
     from google import genai
     from google.genai import types
@@ -292,7 +293,7 @@ def parse_with_gemini(transcript: str, language: str = "hi-IN") -> Dict[str, Any
 # Unified Extraction Pipeline
 # ---------------------------------------------------------------------------
 
-def extract_visit_data(transcript: str, language: str = "hi-IN") -> Dict[str, Any]:
+def extract_visit_data(transcript: str, language: str = "hi-IN") -> dict[str, Any]:
     """Orchestrates extraction, privacy handling, and deterministic danger checklist.
     
     Returns:

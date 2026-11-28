@@ -6,7 +6,7 @@ and restores the verified fields locally after extraction.
 """
 
 import re
-from typing import Tuple, Dict, Any, Optional
+from typing import Any
 
 # Regex for Indian phone numbers (10 digits starting with 6, 7, 8, or 9, optional +91 / 0 prefix)
 PHONE_REGEX = re.compile(r'(?:\+?91[\s-]?)?[6-9]\d{9}')
@@ -23,7 +23,7 @@ NAME_PATTERNS = [
     r'(?:name|beneficiary|naam|peru|peyar|नाम|പേര്|பெயர்)\s*(?:is|hai|aayi|:|-)?\s*([A-Za-z\u0900-\u097F\u0D00-\u0D7F\u0B80-\u0BFF]+)',
 ]
 
-def deidentify_transcript(text: str) -> Tuple[str, Dict[str, Any]]:
+def deidentify_transcript(text: str) -> tuple[str, dict[str, Any]]:
     """Replaces potential beneficiary names and phone numbers with placeholders.
     
     Returns:
@@ -74,7 +74,7 @@ def deidentify_transcript(text: str) -> Tuple[str, Dict[str, Any]]:
         "deidentified_text": deidentified
     }
 
-def restore_extracted_name(extracted_record: Dict[str, Any], mapping: Dict[str, Any]) -> Dict[str, Any]:
+def restore_extracted_name(extracted_record: dict[str, Any], mapping: dict[str, Any]) -> dict[str, Any]:
     """Restores the original beneficiary name into the extracted record."""
     original_name = mapping.get("original_name")
     current_name = (extracted_record.get("beneficiary_name") or "").strip()

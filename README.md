@@ -21,6 +21,8 @@ docker compose up
 Once started, open your browser at:  
 **[http://localhost:3000](http://localhost:3000)**
 
+> **Port 3000 already in use?** Change `ports:` in `docker-compose.yml` from `"3000:3000"` to `"3001:3000"` and open `http://localhost:3001`. The container continues listening on port `3000` internally.
+
 ### Verification Script
 To automatically test a clean clone startup with zero `.env`:
 ```bash
@@ -38,7 +40,7 @@ Copy `.env.example` to `.env` if you wish to customize behavior, or run with def
 | `PORT` | `3000` | Server port exposed by FastAPI and Docker Compose. |
 | `APP_TIMEZONE` | `Asia/Kolkata` | Timezone used for due/overdue follow-up calculation and seeded dates. |
 | `DATABASE_URL` | `sqlite:///./data/asha_bol.db` | SQLite persistence path inside the container volume. |
-| `DEMO_MODE` | `true` (in Compose) / `false` (in code) | When `true`, seeds 7 synthetic visits on empty startup and unlocks `/api/visits`, `/api/export.csv`, and `/api/audit-logs` without a token. |
+| `DEMO_MODE` | `true` (in Compose) / `false` (in code) | When `true`, seeds 7 synthetic visits on empty startup and unlocks `/api/visits`, `/api/export.csv`, `/api/seed`, and `/api/audit-logs` without a token. When `false` with no `ADMIN_TOKEN`, those endpoints return `403 Forbidden` while `/` and `/health` remain accessible. |
 | `ADMIN_TOKEN` | *(empty)* | Required via `X-Admin-Token` header for admin/export endpoints when `DEMO_MODE=false`. |
 | `GEMINI_API_KEY` | *(empty)* | Optional Google Gemini API key. If unset, the app displays `"Gemini key not set, using basic parser"` and uses the local deterministic parser. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model ID used when `GEMINI_API_KEY` is provided. |
@@ -92,7 +94,7 @@ Web Speech API behavior varies across operating systems and browsers (Google Chr
 - **Best-Effort De-identification**: Pattern-based PII scrubbing (`app/deidentify.py`) is best-effort and may not catch unusual name formats. **Never enter real patient data.**
 - **Third-Party Audio Processing**: Browser Web Speech API sends microphone audio to the browser vendor's cloud speech recognition service (e.g., Google Speech services in Chrome).
 - **Synthetic Data Only**: Seed data (`python -m app.seed`) uses clearly labeled fictional records with dates computed relative to today.
-- **Container Volume Permissions**: `Dockerfile` uses `chmod -R 777 /app/data` as a prototype shortcut to guarantee SQLite writeability across host UIDs; harden user permissions for production environments.
+- **Container Volume Permissions**: `Dockerfile` runs as non-root user `asha` (UID `10001`) and sets `chown -R asha:asha /app` so Docker initializes named volume `asha_data:/app/data` with non-root ownership. If you bind-mount a host folder instead of a named volume, ensure that folder is writable by UID `10001`.
 
 ---
 
@@ -101,11 +103,11 @@ Web Speech API behavior varies across operating systems and browsers (Google Chr
 Run the full automated unit and integration test suite:
 
 ```bash
-# Inside Docker container
-docker compose exec app pytest -v
-
 # Locally (in virtual environment)
 pytest -v
+
+# Linter
+ruff check .
 ```
 
 ---

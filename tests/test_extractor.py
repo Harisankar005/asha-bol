@@ -1,6 +1,6 @@
 """Unit tests for extraction service and multilingual fallback parser."""
-import pytest
-from app.extractor import parse_rule_based, extract_visit_data
+from app.extractor import extract_visit_data
+
 
 def test_utterance_1_normal_anc_english():
     """Utterance 1: Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks."""
@@ -83,6 +83,7 @@ def test_malayalam_and_tamil_parsing():
 def test_gemini_timeout_or_error_falls_back_to_rule_parser():
     """Verify that if Gemini raises an error or times out, fallback parser is used and engine reported."""
     from unittest.mock import patch
+
     from app.config import settings
     
     original_key = settings.gemini_api_key

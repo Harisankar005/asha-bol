@@ -6,11 +6,13 @@ All names and data are strictly fictional.
 """
 
 from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
-from app.config import get_app_now
-from app.database import init_db, get_connection, save_visit_record
+from typing import Any
 
-def generate_synthetic_visits(reference_utc: Optional[datetime] = None) -> List[Dict[str, Any]]:
+from app.config import get_app_now
+from app.database import get_connection, init_db, save_visit_record
+
+
+def generate_synthetic_visits(reference_utc: datetime | None = None) -> list[dict[str, Any]]:
     """Generates 7 synthetic visits with dates relative to today in APP_TIMEZONE (default Asia/Kolkata)."""
     now = get_app_now(reference_utc)
     today_str = now.strftime("%Y-%m-%d")
@@ -178,7 +180,7 @@ def generate_synthetic_visits(reference_utc: Optional[datetime] = None) -> List[
         }
     ]
 
-def seed_database(force: bool = False, only_if_demo_missing: bool = False, reference_utc: Optional[datetime] = None) -> int:
+def seed_database(force: bool = False, only_if_demo_missing: bool = False, reference_utc: datetime | None = None) -> int:
     """Inserts synthetic demo records into the database with relative dates.
     
     Ensures tables exist first (safe on fresh volume).

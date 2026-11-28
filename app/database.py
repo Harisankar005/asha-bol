@@ -2,12 +2,14 @@
 
 Manages visits storage and immutable audit logging.
 """
-import sqlite3
 import json
 import os
-from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
-from app.config import settings, get_app_today_str
+import sqlite3
+from datetime import UTC, datetime
+from typing import Any
+
+from app.config import get_app_today_str, settings
+
 
 def get_db_path() -> str:
     """Extract file path from sqlite URL or fallback to default data directory."""
@@ -81,7 +83,7 @@ def init_db():
     conn.commit()
     conn.close()
 
-def save_visit_record(record: Dict[str, Any]) -> int:
+def save_visit_record(record: dict[str, Any]) -> int:
     """Saves a confirmed visit record and creates an audit log entry.
     
     Raises ValueError if consent_given or confirmed is False.
@@ -94,7 +96,7 @@ def save_visit_record(record: Dict[str, Any]) -> int:
     conn = get_connection()
     cursor = conn.cursor()
 
-    created_at = record.get("created_at") or datetime.now(timezone.utc).isoformat()
+    created_at = record.get("created_at") or datetime.now(UTC).isoformat()
     
     symptoms = record.get("symptoms") or []
     actions_taken = record.get("actions_taken") or []
@@ -176,7 +178,7 @@ def save_visit_record(record: Dict[str, Any]) -> int:
     conn.close()
     return visit_id
 
-def get_all_visits() -> List[Dict[str, Any]]:
+def get_all_visits() -> list[dict[str, Any]]:
     """Returns all visits ordered by created_at descending."""
     conn = get_connection()
     cursor = conn.cursor()
@@ -195,12 +197,12 @@ def get_all_visits() -> List[Dict[str, Any]]:
     conn.close()
     return results
 
-def get_flagged_visits() -> List[Dict[str, Any]]:
+def get_flagged_visits() -> list[dict[str, Any]]:
     """Returns only visits with active danger flags."""
     all_visits = get_all_visits()
     return [v for v in all_visits if v["has_danger_signs"]]
 
-def get_due_visits(reference_utc: Optional[datetime] = None) -> List[Dict[str, Any]]:
+def get_due_visits(reference_utc: datetime | None = None) -> list[dict[str, Any]]:
     """Returns visits whose next_visit_date is today or earlier in APP_TIMEZONE (default Asia/Kolkata)."""
     today_str = get_app_today_str(reference_utc)
     all_visits = get_all_visits()
@@ -209,7 +211,7 @@ def get_due_visits(reference_utc: Optional[datetime] = None) -> List[Dict[str, A
         if v.get("next_visit_date") and v["next_visit_date"] <= today_str
     ]
 
-def get_all_audit_logs() -> List[Dict[str, Any]]:
+def get_all_audit_logs() -> list[dict[str, Any]]:
     """Returns all audit logs ordered by id DESC."""
     conn = get_connection()
     cursor = conn.cursor()

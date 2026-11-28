@@ -1,8 +1,9 @@
 """Unit and integration tests for ASHA Bol API endpoints and database operations."""
 import pytest
 from starlette.testclient import TestClient
+
+from app.database import get_connection, init_db
 from app.main import app
-from app.database import init_db, get_connection
 
 client = TestClient(app)
 

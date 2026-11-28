@@ -5,8 +5,31 @@ on:
   pull_request:
 
 jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies and ruff
+        run: |
+          python -m pip install --upgrade "pip>=26.2"
+          pip install -r requirements.txt ruff==0.17.6
+
+      - name: Run Ruff linter
+        run: ruff check .
+
+      - name: Run pytest test suite
+        run: pytest -v
+
   verify-docker:
     runs-on: ubuntu-latest
+    needs: lint-and-test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,6 +64,13 @@ jobs:
           test "$ROOT_STATUS" = "200"
           grep -q "ASHA Bol" /tmp/index.html
           echo "Verified GET / returns 200 and contains ASHA Bol"
+
+          # Verify non-root container user and restart persistence
+          CONTAINER_USER=$(docker compose exec -T app whoami)
+          test "$CONTAINER_USER" = "asha"
+          docker compose restart app
+          sleep 3
+          curl -sf http://localhost:3000/health | grep -q "healthy"
 
       - name: Print docker compose logs on failure
         if: failure()

@@ -1,8 +1,12 @@
+import logging
 import os
-from datetime import datetime, timezone
-from typing import Optional
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
+
 
 class Settings(BaseModel):
     port: int = int(os.getenv("PORT", "3000"))
@@ -17,23 +21,31 @@ class Settings(BaseModel):
     def has_gemini_key(self) -> bool:
         return bool(self.gemini_api_key)
 
+
 settings = Settings()
 
+
 def get_app_tz() -> ZoneInfo:
-    """Returns configured ZoneInfo timezone, defaulting safely to Asia/Kolkata."""
+    """Returns configured ZoneInfo timezone, falling back to Asia/Kolkata with a warning."""
     try:
         return ZoneInfo(settings.app_timezone)
-    except Exception:
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        logger.warning(
+            "Invalid APP_TIMEZONE '%s'; falling back to Asia/Kolkata",
+            settings.app_timezone,
+        )
         return ZoneInfo("Asia/Kolkata")
 
-def get_app_now(reference_utc: Optional[datetime] = None) -> datetime:
+
+def get_app_now(reference_utc: datetime | None = None) -> datetime:
     """Returns current or reference datetime converted to the configured app timezone."""
     tz = get_app_tz()
-    dt = reference_utc if reference_utc is not None else datetime.now(timezone.utc)
+    dt = reference_utc if reference_utc is not None else datetime.now(UTC)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(tz)
 
-def get_app_today_str(reference_utc: Optional[datetime] = None) -> str:
+
+def get_app_today_str(reference_utc: datetime | None = None) -> str:
     """Returns today's YYYY-MM-DD date string in the configured app timezone (default Asia/Kolkata)."""
     return get_app_now(reference_utc).strftime("%Y-%m-%d")

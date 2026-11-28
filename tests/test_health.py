@@ -1,5 +1,6 @@
 """Unit tests for ASHA Bol health and initialization."""
 from starlette.testclient import TestClient
+
 from app.main import app
 
 client = TestClient(app)
