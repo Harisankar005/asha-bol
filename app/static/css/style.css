@@ -937,6 +937,36 @@ body {
   display: none !important;
 }
 
+.banner-list {
+  margin: 0.35rem 0 0 1.25rem;
+}
+
+.mic-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.due-meta {
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.compact-banner {
+  margin: 0.5rem 0;
+}
+
+.compact-list {
+  margin: 0.35rem 0 0 1rem;
+}
+
+.mt-sm {
+  margin-top: 0.5rem;
+}
+
+.mt-md {
+  margin-top: 0.75rem;
+}
+
 @media (max-width: 640px) {
   .header-content {
     flex-direction: column;

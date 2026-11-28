@@ -76,6 +76,26 @@ app = FastAPI(
 
 
 @app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Adds defensive HTTP security headers matching the zero-external-assets design."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
+    return response
+
+
+@app.middleware("http")
 async def enforce_request_size_limit(request: Request, call_next):
     """Rejects oversized payloads before parsing JSON."""
     content_length = request.headers.get("content-length")

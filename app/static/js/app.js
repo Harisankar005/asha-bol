@@ -288,8 +288,7 @@ document.addEventListener('DOMContentLoaded', () => {
     browserWarning.classList.remove('hidden');
     micStatusLabel.textContent = 'Mic not supported (Use Chrome/Edge or text box)';
     micBtn.disabled = true;
-    micBtn.style.opacity = '0.6';
-    micBtn.style.cursor = 'not-allowed';
+    micBtn.classList.add('mic-disabled');
     speechEngineLabel.textContent = 'Not supported in this browser (Chrome/Edge required)';
   } else {
     speechAdapter = new SpeechRecognitionAdapter({
@@ -633,9 +632,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const left = document.createElement('div');
       left.appendChild(el('strong', null, v.beneficiary_name || 'Unnamed'));
       left.appendChild(document.createTextNode(` (${v.beneficiary_type}) `));
-      const meta = el('span', null, `• ${v.visit_type || 'Follow-up'}`);
-      meta.style.color = '#475569';
-      meta.style.fontSize = '0.8rem';
+      const meta = el('span', 'due-meta', `• ${v.visit_type || 'Follow-up'}`);
       left.appendChild(meta);
 
       item.appendChild(left);
@@ -753,18 +750,15 @@ document.addEventListener('DOMContentLoaded', () => {
       detailTd.appendChild(grid);
 
       if (v.danger_reasons && v.danger_reasons.length > 0) {
-        const dBox = el('div', 'danger-banner');
-        dBox.style.margin = '0.5rem 0';
+        const dBox = el('div', 'danger-banner compact-banner');
         dBox.appendChild(el('strong', null, '🚨 Triggered Danger Sign Explanations:'));
-        const ul = document.createElement('ul');
-        ul.style.margin = '0.35rem 0 0 1rem';
+        const ul = el('ul', 'compact-list');
         v.danger_reasons.forEach(r => ul.appendChild(el('li', null, r)));
         dBox.appendChild(ul);
         detailTd.appendChild(dBox);
       }
 
-      const rawBox = el('div', 'raw-transcript-view');
-      rawBox.style.marginTop = '0.75rem';
+      const rawBox = el('div', 'raw-transcript-view mt-md');
       rawBox.appendChild(el('strong', null, 'Original Spoken Transcript: '));
       rawBox.appendChild(document.createTextNode(`"${v.raw_transcript || ''}"`));
       detailTd.appendChild(rawBox);
@@ -834,19 +828,16 @@ document.addEventListener('DOMContentLoaded', () => {
       pSymp.appendChild(document.createTextNode((f.symptoms || []).join(', ') || 'None reported'));
       card.appendChild(pSymp);
 
-      const dBanner = el('div', 'danger-banner');
-      dBanner.style.margin = '0.5rem 0';
+      const dBanner = el('div', 'danger-banner compact-banner');
       dBanner.appendChild(el('strong', null, 'Triggered Clinical Danger Signs:'));
-      const ul = document.createElement('ul');
-      ul.style.margin = '0.35rem 0 0 1rem';
+      const ul = el('ul', 'compact-list');
       (f.danger_reasons || []).forEach(r => ul.appendChild(el('li', null, r)));
       dBanner.appendChild(ul);
       card.appendChild(dBanner);
 
       const nextDueFormatted = f.next_visit_date ? formatDateIN(f.next_visit_date) : 'Immediate';
       const recordedFormatted = formatDateTimeIN(f.created_at);
-      const pMeta = document.createElement('p');
-      pMeta.style.marginTop = '0.5rem';
+      const pMeta = el('p', 'mt-sm');
       const smallMeta = document.createElement('small');
       smallMeta.appendChild(el('strong', null, 'Next Due: '));
       smallMeta.appendChild(document.createTextNode(`${nextDueFormatted} | `));
@@ -855,8 +846,7 @@ document.addEventListener('DOMContentLoaded', () => {
       pMeta.appendChild(smallMeta);
       card.appendChild(pMeta);
 
-      const rawDiv = el('div', 'raw-transcript-view');
-      rawDiv.style.marginTop = '0.5rem';
+      const rawDiv = el('div', 'raw-transcript-view mt-sm');
       const smallRaw = document.createElement('small');
       smallRaw.appendChild(el('strong', null, 'Note: '));
       smallRaw.appendChild(document.createTextNode(`"${f.raw_transcript || ''}"`));
