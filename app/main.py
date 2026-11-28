@@ -1,5 +1,6 @@
 import logging
 import os
+import platform
 import secrets
 import sqlite3
 import threading
@@ -143,6 +144,7 @@ async def health_check():
         "status": "healthy" if db_ok else "degraded",
         "app": "ASHA Bol",
         "version": "0.1.0",
+        "python_version": platform.python_version(),
         "demo_mode": settings.demo_mode,
         "app_timezone": settings.app_timezone,
         "today_local": get_app_today_str(),
@@ -150,6 +152,7 @@ async def health_check():
         "services": {
             "speech": "browser_web_speech",
             "extraction": "gemini" if settings.has_gemini_key else "basic_rule_parser",
+            "rules_engine": "deterministic_checklist_v1",
             "gemini_configured": settings.has_gemini_key,
             "gemini_model": settings.gemini_model,
         },

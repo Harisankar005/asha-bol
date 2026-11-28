@@ -1,12 +1,28 @@
 # ASHA Bol (आशा बोल)
 
-A voice-first home-visit companion prototype designed for India's frontline community health workers (**ASHA** and **Anganwadi** workers).
+[![Verify Clean Start & QA](https://github.com/Harisankar005/asha-bol/actions/workflows/verify.yml/badge.svg)](https://github.com/Harisankar005/asha-bol/actions/workflows/verify.yml)
 
-Workers speak a visit note naturally in Hindi, Malayalam, Tamil, or Indian English. ASHA Bol transcribes the speech, extracts structured visit details, evaluates a **deterministic danger-sign checklist**, displays a review screen with explicit worker confirmation and beneficiary consent verification, and stores confirmed records locally in SQLite.
+**Try in 30 seconds (zero `.env`, zero API keys):**
+```bash
+git clone https://github.com/Harisankar005/asha-bol.git && cd asha-bol
+docker compose up        # open http://localhost:3000  (or run: ./scripts/demo.sh)
+```
+
+A voice-first home-visit companion prototype designed for India's frontline community health workers (**ASHA** and **Anganwadi** workers). Workers speak a visit note naturally in Hindi, Malayalam, Tamil, or Indian English; ASHA Bol transcribes speech, extracts structured visit details, evaluates a **deterministic danger-sign checklist**, displays a review screen requiring explicit worker confirmation and beneficiary consent, and stores confirmed records locally in SQLite.
 
 > **IMPORTANT CLINICAL NOTICE:**  
 > *Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.*  
 > **Demo only: synthetic data, do not enter real patient information.**
+
+### Documentation & Visual Tour
+
+- [Architecture & Failure Handling (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
+- [40-Case Offline Eval Report (`docs/EVAL.md`)](docs/EVAL.md)
+- [QA & Hardening Report (`docs/QA_REPORT.md`)](docs/QA_REPORT.md)
+
+| Consent Gate | Danger-Flagged Review Screen | Visits & Due Follow-ups |
+| :---: | :---: | :---: |
+| ![Consent Screen](docs/screenshots/01_consent.png) | ![Review Screen](docs/screenshots/03_review_danger.png) | ![Visits List](docs/screenshots/04_visits_due.png) |
 
 ---
 
@@ -16,6 +32,8 @@ ASHA Bol is designed to start from a clean clone with **no `.env` file and zero 
 
 ```bash
 docker compose up
+# or run the convenience script:
+./scripts/demo.sh
 ```
 
 Once started, open your browser at:  
@@ -88,14 +106,21 @@ Web Speech API behavior varies across operating systems and browsers (Google Chr
 
 ---
 
-## Limitations & Prototype Disclosures
+## Limitations and Next Steps
 
+### Limitations
 - **Illustrative Thresholds**: Clinical thresholds in `app/danger_rules.py` are illustrative for prototype demonstration only and must be validated by clinicians before any field deployment.
 - **Best-Effort De-identification**: Pattern-based PII scrubbing (`app/deidentify.py`) is best-effort and may not catch unusual name formats. **Never enter real patient data.**
 - **Third-Party Audio Processing**: Browser Web Speech API sends microphone audio to the browser vendor's cloud speech recognition service (e.g., Google Speech services in Chrome).
 - **Synthetic Data & Open Demo Mode**: Seed data (`python -m app.seed`) uses clearly labeled fictional records with dates computed relative to today (`APP_TIMEZONE=Asia/Kolkata`). `docker-compose.yml` sets `DEMO_MODE=true` by default so evaluators can immediately view the seeded Visits list, Flagged Cases, and CSV export without configuring `ADMIN_TOKEN`. Set `DEMO_MODE=false` and set `ADMIN_TOKEN` to lock `/api/visits`, `/api/visits/flagged`, `/api/visits/due`, `/api/export.csv`, and `/api/audit-logs`.
+- **Offline Rule Parser Bounds**: As documented in [docs/EVAL.md](docs/EVAL.md) (40-case eval: 95.8% danger precision, 92.0% danger recall), spoken number words (e.g., `"one forty by ninety"`) and certain native-script phrases rely on Gemini or manual worker entry rather than guessing.
 - **Negation Scope & Review Aid**: The deterministic checklist supports clause-scoped negations in English, Hindi, Malayalam, and Tamil, and displays the exact matched value/phrase (`Triggered by: ...`) on the Review screen so workers can inspect and correct false positives before confirming.
 - **Container Volume Permissions**: `Dockerfile` runs as non-root user `asha` (UID `10001`) and sets `chown -R asha:asha /app` so Docker initializes named volume `asha_data:/app/data` with non-root ownership. If you bind-mount a host folder instead of a named volume, ensure that folder is writable by UID `10001`.
+
+### Next Steps
+- Complete device-level browser voice testing (`en-IN`, `hi-IN`, `ml-IN`, `ta-IN`) on target Android Chrome phones and update the "Tested by author" column above.
+- Replace browser Web Speech API with an on-device ASR model (e.g., Whisper / IndicConformer) for offline rural connectivity and strict audio privacy.
+- Review and sign off on NHM/RMNCH+A danger thresholds with supervising medical officers prior to pilot field testing.
 
 ---
 
