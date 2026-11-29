@@ -142,14 +142,14 @@ ruff check .
 
 ## 3-Minute Demo Flow
 
-1. **Consent & Main Screen**: Open `http://localhost:3000`, note the `"Gemini key not set, using basic parser"` and `"Demo only: synthetic data"` banners, and check the beneficiary verbal consent confirmation.
-2. **Normal Visit**: Speak or click the sample utterance:  
+1. **Consent & Main Screen**: Open `http://localhost:3000`, note the `"Gemini key not set, using basic parser"` and `"Demo only: synthetic data"` banners, and check the beneficiary verbal consent confirmation, then click **Confirm consent & continue**.
+2. **Normal Visit**: Speak or click **Normal ANC (BP 118/76)**:  
    `"Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks"`  
-   Click **Extract**, inspect fields, and click **Confirm & Save**.
+   Click **Extract & check danger signs**, inspect fields, and click **Confirm & save visit**.
 3. **Danger-Sign Visit**: Speak or click the Hindi prompt:  
    `"Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai"`  
-   Observe the red danger alert banner with observation-action reasons, then confirm save.
-4. **Visits, Due Follow-ups & Supervisor Tabs**: Expand saved visits in **Visits List**, review **Follow-ups Due**, open **Flagged Danger Cases**, and click **Download CSV File**.
+   Observe the red danger alert banner with observation-action reasons and `Triggered by:` evidence chips, then confirm save.
+4. **Visits, Due Follow-ups & Supervisor Tabs**: Expand saved visits in **2. Visits**, review **Follow-ups due today or overdue**, open **3. Flagged**, and click **Download CSV file** in **4. Export & data**.
 
 ---
 
