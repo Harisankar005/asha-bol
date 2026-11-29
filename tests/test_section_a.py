@@ -49,14 +49,17 @@ def test_a10_dockerignore_excludes_sensitive_and_dev_paths():
 
 
 def test_a11_frontend_has_no_external_urls():
-    """Verify frontend HTML/CSS/JS has zero external CDN, font, or API URLs."""
+    """Verify frontend HTML/CSS/JS/JSON/SVG assets have zero external CDN, font, or API URLs."""
     static_dir = os.path.join(BASE_DIR, "app", "static")
+    text_exts = (".html", ".css", ".js", ".json", ".svg", ".txt")
     for root, _, files in os.walk(static_dir):
         for fname in files:
+            if not fname.lower().endswith(text_exts):
+                continue
             fpath = os.path.join(root, fname)
             content = open(fpath, encoding="utf-8").read()
             urls = re.findall(r"https?://[^\s'\"<>]+", content)
-            # Only the inline SVG favicon xmlns URI is permitted
+            # Only the inline SVG favicon/icon xmlns URI is permitted
             external = [u for u in urls if not u.startswith("http://www.w3.org/2000/svg")]
             assert external == [], f"External URLs found in {fpath}: {external}"
 

@@ -201,6 +201,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // 2. Health & Services Capabilities Check
   // -------------------------------------------------------------
   async function checkHealth() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      serviceBadge.className = 'badge badge-warning';
+      serviceBadge.textContent = 'Offline mode (cached UI)';
+      return;
+    }
     try {
       const res = await fetch('/api/health');
       if (!res.ok) throw new Error('Health check failed');
@@ -667,6 +672,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // 10. Load Saved Visits, Due Follow-ups & Flagged Cases (XSS-Safe DOM)
   // -------------------------------------------------------------
   async function loadVisits() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
     try {
       const res = await fetch('/api/visits');
       if (!res.ok) {
@@ -1016,6 +1024,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (refreshVisitsBtn) refreshVisitsBtn.addEventListener('click', loadVisits);
+
+  // Register offline app-shell Service Worker after load so initial startup stays fast
+  if (
+    typeof navigator !== 'undefined'
+    && 'serviceWorker' in navigator
+    && window.location
+    && window.location.protocol !== 'file:'
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    });
+  }
 
   // Initial runs
   updateNetworkStatus();

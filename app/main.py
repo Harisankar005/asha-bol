@@ -86,6 +86,8 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         "script-src 'self'; "
+        "worker-src 'self'; "
+        "manifest-src 'self'; "
         "style-src 'self'; "
         "img-src 'self' data:; "
         "connect-src 'self'; "
@@ -312,6 +314,24 @@ async def seed_endpoint():
 async def list_audit_logs():
     """Returns immutable audit logs tracking visit creations and consent events (requires ADMIN_TOKEN or DEMO_MODE=true)."""
     return get_all_audit_logs()
+
+
+@app.get("/manifest.json")
+async def serve_manifest():
+    """Serves the Web App Manifest from root scope for mobile PWA installability."""
+    manifest_file = os.path.join(STATIC_DIR, "manifest.json")
+    return FileResponse(manifest_file, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+async def serve_service_worker():
+    """Serves the offline Service Worker at root scope (/)."""
+    sw_file = os.path.join(STATIC_DIR, "sw.js")
+    return FileResponse(
+        sw_file,
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/")
