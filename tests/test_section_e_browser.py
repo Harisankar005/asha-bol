@@ -178,21 +178,24 @@ def test_section_e_browser_end_to_end(live_server):
             p_unsup.evaluate("window.dispatchEvent(new Event('pageshow'))")
             assert not p_unsup.is_checked("#consent-checkbox")
 
-            # E5: Offline mid-session + recovery
+            # E5: Offline mid-session (server unreachable) + recovery
             p_unsup.check("#consent-checkbox")
             p_unsup.click("#accept-consent-btn")
             p_unsup.fill("#transcript-input", "Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai")
             ctx_unsup.set_offline(True)
             p_unsup.evaluate("window.dispatchEvent(new Event('offline'))")
             assert p_unsup.is_visible("#offline-alert")
+            assert "extraction, review and saving work offline" in p_unsup.inner_text("#offline-alert").lower()
             p_unsup.click("#parse-btn")
-            assert p_unsup.is_visible("#action-error-alert")
-            assert "offline" in p_unsup.inner_text("#action-error-alert").lower()
+            p_unsup.wait_for_selector("#action-error-alert:not(.hidden)")
+            assert "cannot reach the server" in p_unsup.inner_text("#action-error-alert").lower()
+            assert "Radha ka BP 150 by 100" in p_unsup.input_value("#transcript-input")
 
             # Recover online
             ctx_unsup.set_offline(False)
             p_unsup.evaluate("window.dispatchEvent(new Event('online'))")
-            assert p_unsup.is_hidden("#offline-alert")
+            p_unsup.wait_for_selector("#offline-alert:has-text('Back online')")
+            p_unsup.wait_for_selector("#offline-alert", state="hidden", timeout=6000)
             p_unsup.click("#parse-btn")
             p_unsup.wait_for_selector("#review-card:not(.hidden)")
             assert p_unsup.is_visible("#danger-banner")

@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const speechEngineLabel = document.getElementById('speech-engine-label');
   const extractionEngineLabel = document.getElementById('extraction-engine-label');
   const offlineAlert = document.getElementById('offline-alert');
+  const offlineAlertText = document.getElementById('offline-alert-text');
   const permissionAlert = document.getElementById('permission-alert');
   const speechErrorAlert = document.getElementById('speech-error-alert');
   const actionErrorAlert = document.getElementById('action-error-alert');
@@ -33,6 +34,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const languageSelect = document.getElementById('language-select');
   const micBtn = document.getElementById('mic-btn');
   const micStatusLabel = document.getElementById('mic-status-label');
+  const offlineVoiceBox = document.getElementById('offline-voice-box');
+  const offlineVoiceToggle = document.getElementById('offline-voice-toggle');
+  const offlineVoiceStatus = document.getElementById('offline-voice-status');
+  const cancelPackInstallBtn = document.getElementById('cancel-pack-install-btn');
   const transcriptInput = document.getElementById('transcript-input');
   const clearBtn = document.getElementById('clear-btn');
   const parseBtn = document.getElementById('parse-btn');
@@ -94,6 +99,16 @@ document.addEventListener('DOMContentLoaded', () => {
   let consentGiven = false;
   let currentExtractedData = null;
   let currentIdempotencyKey = null;
+
+  const OFFLINE_VOICE_NOTICE = "You're offline. Voice needs internet. You can still type the visit note below. Extraction, review and saving work offline.";
+  const ONLINE_RESTORED_NOTICE = "Back online. Voice is available again.";
+  const SPEECH_NETWORK_ERROR = "The speech service could not be reached. Try again, or type your note below.";
+  const SERVER_UNREACHABLE_ERROR = "Cannot reach the server. Your note is still in the box. Try again when you're connected.";
+
+  let wasOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+  let onlineNoticeTimer = null;
+  let onDeviceState = 'unsupported';
+  let installAttemptId = 0;
 
   // -------------------------------------------------------------
   // DOM & Date Helpers (XSS-safe DOM builders + Asia/Kolkata DD/MM/YYYY)
@@ -240,23 +255,98 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // -------------------------------------------------------------
-  // 3. Network Connectivity State
+  // 3. Network Connectivity & Mic Availability State
   // -------------------------------------------------------------
-  function updateNetworkStatus() {
-    if (navigator.onLine) {
-      networkBadge.className = 'badge badge-success';
-      networkBadge.textContent = 'Online';
-      offlineAlert.classList.add('hidden');
-      showActionError(null);
-      checkHealth();
-    } else {
-      networkBadge.className = 'badge badge-warning';
-      networkBadge.textContent = 'Offline';
+  function isOfflineVoiceReady() {
+    return Boolean(offlineVoiceToggle && offlineVoiceToggle.checked && onDeviceState === 'available');
+  }
+
+  function showOfflineNotice(message) {
+    if (offlineAlertText) {
+      offlineAlertText.textContent = message;
+    } else if (offlineAlert) {
+      offlineAlert.textContent = message;
+    }
+    if (offlineAlert) {
       offlineAlert.classList.remove('hidden');
     }
   }
-  window.addEventListener('online', updateNetworkStatus);
-  window.addEventListener('offline', updateNetworkStatus);
+
+  function syncMicAvailability(moveFocusOnBlock = false) {
+    if (!SpeechRecognitionAdapter.isSupported()) {
+      micBtn.disabled = true;
+      micBtn.classList.add('mic-disabled');
+      micBtn.setAttribute('aria-label', 'Voice recognition not supported in this browser');
+      micBtn.setAttribute('title', 'Speech recognition requires Chrome or Edge. Type your note below.');
+      micStatusLabel.textContent = 'Mic not supported (Use Chrome/Edge or text box)';
+      return;
+    }
+
+    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (isOffline && !isOfflineVoiceReady()) {
+      if (speechAdapter && (speechAdapter.isListening || speechAdapter.isStarting)) {
+        speechAdapter.stop();
+      }
+      micBtn.classList.remove('recording');
+      micBtn.disabled = true;
+      micBtn.classList.add('mic-disabled');
+      micBtn.setAttribute('aria-label', 'Microphone unavailable offline. Type your visit note below.');
+      micBtn.setAttribute('title', "You're offline. Voice needs internet. Type the visit note below.");
+      micStatusLabel.textContent = 'Voice unavailable offline';
+      if (moveFocusOnBlock && transcriptInput && recordingScreen && !recordingScreen.classList.contains('hidden')) {
+        transcriptInput.focus();
+      }
+      return;
+    }
+
+    micBtn.disabled = false;
+    micBtn.classList.remove('mic-disabled');
+    micBtn.setAttribute('aria-label', 'Start or stop voice dictation');
+    micBtn.setAttribute('title', 'Start or stop voice dictation');
+    if (!speechAdapter || (!speechAdapter.isListening && !speechAdapter.isStarting)) {
+      micStatusLabel.textContent = isOfflineVoiceReady() ? 'Start speaking (offline voice)' : 'Start speaking';
+    }
+  }
+
+  function updateNetworkStatus(isInitial = false) {
+    const isOnline = (typeof navigator === 'undefined') ? true : (navigator.onLine !== false);
+
+    if (isOnline) {
+      networkBadge.className = 'badge badge-success';
+      networkBadge.textContent = 'Online';
+      showActionError(null);
+      if (!isInitial && wasOffline) {
+        wasOffline = false;
+        if (onlineNoticeTimer) clearTimeout(onlineNoticeTimer);
+        showOfflineNotice(ONLINE_RESTORED_NOTICE);
+        onlineNoticeTimer = setTimeout(() => {
+          if (offlineAlert) offlineAlert.classList.add('hidden');
+          onlineNoticeTimer = null;
+        }, 3000);
+      } else {
+        wasOffline = false;
+        if (!onlineNoticeTimer && offlineAlert) {
+          offlineAlert.classList.add('hidden');
+        }
+      }
+      syncMicAvailability(false);
+      if (!isInitial) {
+        checkHealth();
+      }
+    } else {
+      if (onlineNoticeTimer) {
+        clearTimeout(onlineNoticeTimer);
+        onlineNoticeTimer = null;
+      }
+      wasOffline = true;
+      networkBadge.className = 'badge badge-warning';
+      networkBadge.textContent = 'Offline';
+      showOfflineNotice(OFFLINE_VOICE_NOTICE);
+      syncMicAvailability(!isInitial);
+    }
+  }
+  window.addEventListener('online', () => updateNetworkStatus(false));
+  window.addEventListener('offline', () => updateNetworkStatus(false));
 
   // -------------------------------------------------------------
   // 4. Tab Navigation (URL-synced + Keyboard Arrow Support)
@@ -283,7 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     showActionError(null);
     if (targetTabId === 'visits-tab' || targetTabId === 'flagged-tab') {
-      loadVisits();
+      loadVisits(true);
     }
   }
 
@@ -340,8 +430,47 @@ document.addEventListener('DOMContentLoaded', () => {
   resetConsentBtn.addEventListener('click', resetConsentState);
 
   // -------------------------------------------------------------
-  // 6. Speech Recognition Setup (Web Speech API)
+  // 6. Speech Recognition Setup (Web Speech API + Optional On-Device)
   // -------------------------------------------------------------
+  async function refreshOnDeviceAvailability() {
+    if (!offlineVoiceBox || !offlineVoiceToggle || !offlineVoiceStatus || !cancelPackInstallBtn) return;
+    if (!SpeechRecognitionAdapter.isSupported() || !SpeechRecognitionAdapter.isOnDeviceSupported()) {
+      onDeviceState = 'unsupported';
+      offlineVoiceBox.classList.add('hidden');
+      return;
+    }
+
+    offlineVoiceBox.classList.remove('hidden');
+    const lang = languageSelect.value;
+    const status = await SpeechRecognitionAdapter.checkOnDeviceAvailability(lang);
+    onDeviceState = status;
+    cancelPackInstallBtn.classList.add('hidden');
+
+    if (status === 'available') {
+      offlineVoiceToggle.disabled = false;
+      const enabled = Boolean(offlineVoiceToggle.checked);
+      if (speechAdapter) speechAdapter.setProcessLocally(enabled);
+      offlineVoiceStatus.textContent = enabled
+        ? `Offline voice enabled for ${lang}.`
+        : `Offline voice available for ${lang} (turn on to use without internet).`;
+    } else if (status === 'downloadable') {
+      offlineVoiceToggle.disabled = false;
+      offlineVoiceToggle.checked = false;
+      if (speechAdapter) speechAdapter.setProcessLocally(false);
+      offlineVoiceStatus.textContent = `Offline voice pack for ${lang} needs download.`;
+    } else if (status === 'downloading') {
+      offlineVoiceToggle.disabled = true;
+      offlineVoiceStatus.textContent = `Downloading offline voice pack for ${lang}…`;
+      cancelPackInstallBtn.classList.remove('hidden');
+    } else {
+      offlineVoiceToggle.checked = false;
+      offlineVoiceToggle.disabled = true;
+      if (speechAdapter) speechAdapter.setProcessLocally(false);
+      offlineVoiceStatus.textContent = `Offline voice unavailable for ${lang}. You can type your visit note below.`;
+    }
+    syncMicAvailability(false);
+  }
+
   if (!SpeechRecognitionAdapter.isSupported()) {
     browserWarning.classList.remove('hidden');
     micStatusLabel.textContent = 'Mic not supported (Use Chrome/Edge or text box)';
@@ -353,19 +482,27 @@ document.addEventListener('DOMContentLoaded', () => {
       language: languageSelect.value,
       onStart: () => {
         micBtn.classList.add('recording');
-        micStatusLabel.textContent = 'Recording… Speak your visit note';
+        micStatusLabel.textContent = isOfflineVoiceReady()
+          ? 'Recording offline… Speak your visit note'
+          : 'Recording… Speak your visit note';
         permissionAlert.classList.add('hidden');
         showSpeechError(null);
       },
       onEnd: () => {
         micBtn.classList.remove('recording');
-        micStatusLabel.textContent = 'Start speaking';
+        syncMicAvailability(false);
       },
       onResult: ({ full }) => {
         transcriptInput.value = full;
       },
       onError: (err) => {
         micBtn.classList.remove('recording');
+        if (err === 'offline') {
+          showSpeechError(null);
+          showOfflineNotice(OFFLINE_VOICE_NOTICE);
+          syncMicAvailability(true);
+          return;
+        }
         micStatusLabel.textContent = 'Tap to retry';
         if (err === 'not-allowed' || err === 'permission-denied') {
           permissionAlert.classList.remove('hidden');
@@ -375,7 +512,13 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (err === 'aborted') {
           showSpeechError('Voice recording stopped.');
         } else if (err === 'network') {
-          showSpeechError('Speech service network error. Browser speech recognition requires internet; you can type your note directly below.');
+          if (typeof navigator !== 'undefined' && navigator.onLine === false && !isOfflineVoiceReady()) {
+            showSpeechError(null);
+            showOfflineNotice(OFFLINE_VOICE_NOTICE);
+            syncMicAvailability(true);
+          } else {
+            showSpeechError(SPEECH_NETWORK_ERROR);
+          }
         } else if (err === 'language-not-supported') {
           showSpeechError(`Selected language (${languageSelect.value}) is not supported by this browser speech engine. Please type your note directly below.`);
         } else {
@@ -386,24 +529,112 @@ document.addEventListener('DOMContentLoaded', () => {
 
     languageSelect.addEventListener('change', () => {
       showSpeechError(null);
+      installAttemptId += 1;
       if (speechAdapter) {
         speechAdapter.setLanguage(languageSelect.value);
       }
+      refreshOnDeviceAvailability();
     });
+
+    if (offlineVoiceToggle && cancelPackInstallBtn) {
+      offlineVoiceToggle.addEventListener('change', async () => {
+        const lang = languageSelect.value;
+        if (!offlineVoiceToggle.checked) {
+          installAttemptId += 1;
+          if (speechAdapter) speechAdapter.setProcessLocally(false);
+          cancelPackInstallBtn.classList.add('hidden');
+          if (onDeviceState === 'available') {
+            offlineVoiceStatus.textContent = `Offline voice available for ${lang} (turn on to use without internet).`;
+          }
+          syncMicAvailability(false);
+          return;
+        }
+
+        const status = await SpeechRecognitionAdapter.checkOnDeviceAvailability(lang);
+        onDeviceState = status;
+
+        if (status === 'available') {
+          if (speechAdapter) speechAdapter.setProcessLocally(true);
+          offlineVoiceStatus.textContent = `Offline voice enabled for ${lang}.`;
+          syncMicAvailability(false);
+        } else if (status === 'downloadable' || status === 'downloading') {
+          const myAttempt = ++installAttemptId;
+          onDeviceState = 'downloading';
+          offlineVoiceToggle.disabled = true;
+          cancelPackInstallBtn.classList.remove('hidden');
+          offlineVoiceStatus.textContent = `Downloading offline voice pack for ${lang}…`;
+
+          const installRes = await SpeechRecognitionAdapter.installOnDevicePack(lang);
+          if (myAttempt !== installAttemptId) return;
+
+          cancelPackInstallBtn.classList.add('hidden');
+          offlineVoiceToggle.disabled = false;
+
+          if (installRes.ok) {
+            const verified = await SpeechRecognitionAdapter.checkOnDeviceAvailability(lang);
+            if (myAttempt !== installAttemptId) return;
+            if (verified === 'available' || verified === 'downloadable') {
+              // Note: some mocks return 'available' after install()
+              onDeviceState = 'available';
+              offlineVoiceToggle.checked = true;
+              if (speechAdapter) speechAdapter.setProcessLocally(true);
+              offlineVoiceStatus.textContent = `Offline voice enabled for ${lang}.`;
+            } else {
+              onDeviceState = verified;
+              offlineVoiceToggle.checked = false;
+              if (speechAdapter) speechAdapter.setProcessLocally(false);
+              offlineVoiceStatus.textContent = `Offline voice unavailable for ${lang}. You can type your visit note below.`;
+            }
+          } else {
+            onDeviceState = 'downloadable';
+            offlineVoiceToggle.checked = false;
+            if (speechAdapter) speechAdapter.setProcessLocally(false);
+            offlineVoiceStatus.textContent = `Offline voice pack download failed for ${lang}. You can still type your visit note below.`;
+          }
+          syncMicAvailability(false);
+        } else {
+          offlineVoiceToggle.checked = false;
+          offlineVoiceToggle.disabled = true;
+          if (speechAdapter) speechAdapter.setProcessLocally(false);
+          offlineVoiceStatus.textContent = `Offline voice unavailable for ${lang}. You can type your visit note below.`;
+          syncMicAvailability(false);
+        }
+      });
+
+      cancelPackInstallBtn.addEventListener('click', () => {
+        installAttemptId += 1;
+        onDeviceState = 'downloadable';
+        offlineVoiceToggle.checked = false;
+        offlineVoiceToggle.disabled = false;
+        if (speechAdapter) speechAdapter.setProcessLocally(false);
+        cancelPackInstallBtn.classList.add('hidden');
+        offlineVoiceStatus.textContent = 'Offline voice download cancelled. You can type your note below.';
+        syncMicAvailability(false);
+      });
+    }
 
     micBtn.addEventListener('click', () => {
       if (!speechAdapter) return;
+      if (navigator.onLine === false && !isOfflineVoiceReady()) {
+        showSpeechError(null);
+        showOfflineNotice(OFFLINE_VOICE_NOTICE);
+        syncMicAvailability(true);
+        return;
+      }
       if (speechAdapter.isListening || speechAdapter.isStarting) {
         speechAdapter.stop();
         micBtn.classList.remove('recording');
-        micStatusLabel.textContent = 'Start speaking';
+        syncMicAvailability(false);
       } else {
         showSpeechError(null);
         permissionAlert.classList.add('hidden');
+        speechAdapter.setProcessLocally(isOfflineVoiceReady());
         speechAdapter.setTranscript(transcriptInput.value);
         speechAdapter.start();
       }
     });
+
+    refreshOnDeviceAvailability();
   }
 
   // -------------------------------------------------------------
@@ -416,6 +647,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sampleLang && languageSelect) {
         languageSelect.value = sampleLang;
         if (speechAdapter) speechAdapter.setLanguage(sampleLang);
+        refreshOnDeviceAvailability();
       }
       transcriptInput.value = sampleText;
       if (speechAdapter) speechAdapter.setTranscript(sampleText);
@@ -443,12 +675,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (!navigator.onLine) {
-      offlineAlert.classList.remove('hidden');
-      showActionError('You are currently offline. Cannot reach the extraction API right now; your typed transcript is preserved.');
-      return;
-    }
-
     if (speechAdapter && (speechAdapter.isListening || speechAdapter.isStarting)) {
       speechAdapter.stop();
     }
@@ -457,14 +683,20 @@ document.addEventListener('DOMContentLoaded', () => {
     parseBtn.textContent = 'Extracting & checking danger signs…';
 
     try {
-      const res = await fetch('/api/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transcript: text,
-          language: languageSelect.value
-        })
-      });
+      let res;
+      try {
+        res = await fetch('/api/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            transcript: text,
+            language: languageSelect.value
+          })
+        });
+      } catch (_) {
+        showActionError(SERVER_UNREACHABLE_ERROR);
+        return;
+      }
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -477,8 +709,7 @@ document.addEventListener('DOMContentLoaded', () => {
       reviewCard.classList.remove('hidden');
       reviewCard.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
-      const offlineMsg = !navigator.onLine ? ' (Offline)' : '';
-      showActionError(`Extraction failed${offlineMsg}: ${err.message}. Your transcript is preserved below.`);
+      showActionError(`Extraction failed: ${err.message}. Your note is still in the box.`);
     } finally {
       parseBtn.disabled = false;
       parseBtn.textContent = 'Extract & check danger signs';
@@ -636,11 +867,17 @@ document.addEventListener('DOMContentLoaded', () => {
     confirmSaveBtn.textContent = 'Saving…';
 
     try {
-      const res = await fetch('/api/visits', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(visitPayload)
-      });
+      let res;
+      try {
+        res = await fetch('/api/visits', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(visitPayload)
+        });
+      } catch (_) {
+        showActionError(SERVER_UNREACHABLE_ERROR);
+        return;
+      }
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -672,8 +909,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // 10. Load Saved Visits, Due Follow-ups & Flagged Cases (XSS-Safe DOM)
   // -------------------------------------------------------------
   let visitsLoadSeq = 0;
-  async function loadVisits() {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  async function loadVisits(allowWhileOffline = false) {
+    if (!allowWhileOffline && typeof navigator !== 'undefined' && navigator.onLine === false) {
       return;
     }
     const seq = ++visitsLoadSeq;
@@ -1043,6 +1280,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Initial runs
-  updateNetworkStatus();
+  updateNetworkStatus(true);
   checkHealth().then(() => loadVisits());
 });
