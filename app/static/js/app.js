@@ -105,6 +105,25 @@ document.addEventListener('DOMContentLoaded', () => {
     return node;
   }
 
+  function createChevronIcon() {
+    if (!document.createElementNS) return document.createTextNode('');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'ui-icon chevron-icon');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    svg.appendChild(poly);
+    return svg;
+  }
+
   function showActionError(msg) {
     if (!actionErrorAlert) return;
     if (!msg) {
@@ -329,20 +348,20 @@ document.addEventListener('DOMContentLoaded', () => {
       language: languageSelect.value,
       onStart: () => {
         micBtn.classList.add('recording');
-        micStatusLabel.textContent = 'Listening… Speak your visit note';
+        micStatusLabel.textContent = 'Recording… Speak your visit note';
         permissionAlert.classList.add('hidden');
         showSpeechError(null);
       },
       onEnd: () => {
         micBtn.classList.remove('recording');
-        micStatusLabel.textContent = 'Click to Start Speaking';
+        micStatusLabel.textContent = 'Start speaking';
       },
       onResult: ({ full }) => {
         transcriptInput.value = full;
       },
       onError: (err) => {
         micBtn.classList.remove('recording');
-        micStatusLabel.textContent = 'Click to Retry';
+        micStatusLabel.textContent = 'Tap to retry';
         if (err === 'not-allowed' || err === 'permission-denied') {
           permissionAlert.classList.remove('hidden');
           showSpeechError(null);
@@ -372,7 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (speechAdapter.isListening || speechAdapter.isStarting) {
         speechAdapter.stop();
         micBtn.classList.remove('recording');
-        micStatusLabel.textContent = 'Click to Start Speaking';
+        micStatusLabel.textContent = 'Start speaking';
       } else {
         showSpeechError(null);
         permissionAlert.classList.add('hidden');
@@ -430,7 +449,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     parseBtn.disabled = true;
-    parseBtn.textContent = '⏳ Extracting & Checking Danger Signs…';
+    parseBtn.textContent = 'Extracting & checking danger signs…';
 
     try {
       const res = await fetch('/api/extract', {
@@ -457,7 +476,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showActionError(`Extraction failed${offlineMsg}: ${err.message}. Your transcript is preserved below.`);
     } finally {
       parseBtn.disabled = false;
-      parseBtn.textContent = '⚡ Extract & Check Danger Signs';
+      parseBtn.textContent = 'Extract & check danger signs';
     }
   });
 
@@ -491,7 +510,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (fallbackNotice) {
       if (result.fallback_notice) {
-        fallbackNotice.textContent = `ℹ️ ${result.fallback_notice}`;
+        fallbackNotice.textContent = result.fallback_notice;
         fallbackNotice.classList.remove('hidden');
       } else {
         fallbackNotice.textContent = '';
@@ -517,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
       result.danger_details.forEach(detail => {
         const li = document.createElement('li');
         li.appendChild(el('span', null, `${detail.reason} `));
-        li.appendChild(el('span', 'badge badge-warning', `Triggered by: ${detail.trigger}`));
+        li.appendChild(el('span', 'badge badge-mono', `Triggered by: ${detail.trigger}`));
         dangerList.appendChild(li);
       });
     } else if (result.danger_flags && result.danger_flags.length > 0) {
@@ -627,7 +646,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (saveRes.status === 'duplicate_ignored') {
         showToast(`Visit for ${name} was already saved.`);
       } else {
-        showToast(`✅ Visit for ${name} confirmed and saved successfully!`);
+        showToast(`Visit for ${name} confirmed and saved.`);
       }
 
       transcriptInput.value = '';
@@ -640,7 +659,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showActionError(`Save failed: ${err.message}`);
     } finally {
       confirmSaveBtn.disabled = false;
-      confirmSaveBtn.textContent = '✅ Confirm & Save Visit Record';
+      confirmSaveBtn.textContent = 'Confirm & save visit';
     }
   });
 
@@ -755,9 +774,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const tdDanger = document.createElement('td');
       if (v.has_danger_signs) {
-        tdDanger.appendChild(el('span', 'badge badge-danger', `🚨 Danger Flag (${v.danger_flags.length})`));
+        tdDanger.appendChild(el('span', 'badge badge-danger', `Danger flag (${v.danger_flags.length})`));
       } else {
-        tdDanger.appendChild(el('span', 'badge badge-success', 'Normal'));
+        tdDanger.appendChild(el('span', 'status-normal-text', 'Normal'));
       }
 
       const tdNext = el('td', null, nextDueStr);
@@ -770,7 +789,7 @@ document.addEventListener('DOMContentLoaded', () => {
       expandBtn.setAttribute('aria-controls', detailRowId);
       const expandText = el('span', null, 'Expand');
       expandBtn.appendChild(expandText);
-      expandBtn.appendChild(document.createTextNode(' ▼'));
+      expandBtn.appendChild(createChevronIcon());
       tdAction.appendChild(expandBtn);
 
       tr.append(tdName, tdType, tdDate, tdDanger, tdNext, tdAction);
@@ -800,7 +819,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const pVt = document.createElement('p');
       pVt.appendChild(document.createTextNode('Visit Type: '));
-      pVt.appendChild(el('em', null, v.visit_type || 'Routine Community Visit'));
+      pVt.appendChild(el('span', null, v.visit_type || 'Routine Community Visit'));
       box1.appendChild(pVt);
 
       const box2 = el('div', 'details-box');
@@ -812,7 +831,7 @@ document.addEventListener('DOMContentLoaded', () => {
       pLang.appendChild(el('code', null, v.language || 'hi-IN'));
       const pCons = document.createElement('p');
       pCons.appendChild(document.createTextNode('Consent: '));
-      pCons.appendChild(el('span', 'badge badge-success', 'Verbal Consent Obtained'));
+      pCons.appendChild(el('span', 'badge badge-success', 'Verbal consent obtained'));
       box2.append(pLang, pCons);
 
       grid.append(box1, box2);
@@ -820,7 +839,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (v.danger_reasons && v.danger_reasons.length > 0) {
         const dBox = el('div', 'danger-banner compact-banner');
-        dBox.appendChild(el('strong', null, '🚨 Triggered Danger Sign Explanations:'));
+        dBox.appendChild(el('strong', null, 'Triggered danger sign reasons'));
         const ul = el('ul', 'compact-list');
         v.danger_reasons.forEach(r => ul.appendChild(el('li', null, r)));
         dBox.appendChild(ul);
@@ -908,11 +927,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const card = el('div', 'flagged-card');
       const header = el('div', 'section-header');
       const h3 = document.createElement('h3');
-      h3.appendChild(document.createTextNode('Beneficiary: '));
       h3.appendChild(el('strong', null, f.beneficiary_name || 'Unnamed'));
-      h3.appendChild(document.createTextNode(` (${f.beneficiary_type})`));
+      h3.appendChild(document.createTextNode(` · ${f.beneficiary_type}`));
       header.appendChild(h3);
-      header.appendChild(el('span', 'badge badge-danger', '🚨 URGENT MO / PHC REFERRAL'));
+      header.appendChild(el('span', 'badge badge-danger', 'Urgent PHC referral'));
       card.appendChild(header);
 
       const pVitals = document.createElement('p');
@@ -977,22 +995,22 @@ document.addEventListener('DOMContentLoaded', () => {
   if (seedDataBtn) {
     seedDataBtn.addEventListener('click', async () => {
       seedDataBtn.disabled = true;
-      seedDataBtn.textContent = 'Loading Sample Data…';
+      seedDataBtn.textContent = 'Loading sample visits…';
       try {
         const res = await fetch('/api/seed', { method: 'POST' });
         if (!res.ok) throw new Error('Seeding failed');
         const data = await res.json();
         if (data.records_seeded > 0) {
-          showToast(`Loaded ${data.records_seeded} synthetic demo visits successfully!`);
+          showToast(`Loaded ${data.records_seeded} synthetic sample visits.`);
         } else {
-          showToast('Demo sample records already exist (no duplicates added).');
+          showToast('Sample visits already present (no duplicates added).');
         }
         await loadVisits();
       } catch (err) {
         showActionError(`Seeding error: ${err.message}`);
       } finally {
         seedDataBtn.disabled = false;
-        seedDataBtn.textContent = 'Load Synthetic Sample Data';
+        seedDataBtn.textContent = 'Load sample visits';
       }
     });
   }

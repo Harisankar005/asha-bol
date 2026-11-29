@@ -3,65 +3,73 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f8fafc">
-  <title>ASHA Bol - Voice-First Health Visit Assistant</title>
+  <meta name="theme-color" content="#f6f4ef">
+  <title>ASHA Bol — Field Visit Register</title>
   <link rel="stylesheet" href="/static/css/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%230f766e'/><path d='M4 12h3.5l2-5 3.5 10 2.5-5H20' stroke='%23ffffff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <!-- Top Demo / Synthetic Data Banner -->
+  <!-- Top Synthetic Notice Bar -->
   <div class="synthetic-notice-banner">
-    <span aria-hidden="true">🔒</span> <strong>Demo only:</strong> synthetic data, do not enter real patient information.
+    <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    <span><strong>Demo only:</strong> synthetic data, do not enter real patient information.</span>
   </div>
 
+  <!-- Quiet Warm-Paper Register Chrome -->
   <header class="app-header">
     <div class="header-content">
       <div class="logo-area">
-        <span class="logo-icon" aria-hidden="true">🩺</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>
+        </span>
         <div>
           <h1><span translate="no">ASHA&nbsp;Bol</span> <span class="hindi-text" lang="hi">आशा बोल</span></h1>
-          <p class="tagline">Voice-First Health Companion for ASHA &amp; Anganwadi Workers</p>
+          <p class="tagline">Maternal &amp; child home-visit register for ASHA &amp; Anganwadi workers</p>
         </div>
       </div>
       <div class="header-badges">
-        <span id="service-badge" class="badge badge-warning">Connecting services…</span>
+        <span id="service-badge" class="badge badge-warning">Checking engines…</span>
         <span id="network-badge" class="badge badge-success">Online</span>
       </div>
     </div>
+
+    <div class="disclaimer-banner">
+      <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.</span>
+    </div>
+
+    <nav class="main-nav" role="tablist" aria-label="ASHA Bol Sections">
+      <button type="button" class="nav-tab active" data-tab="record-tab" role="tab" aria-selected="true" aria-controls="record-tab">
+        <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        <span>1. Record visit</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="visits-tab" role="tab" aria-selected="false" aria-controls="visits-tab">
+        <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>2. Visits (<span id="visits-count" class="tabular-count">0</span>)</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="flagged-tab" role="tab" aria-selected="false" aria-controls="flagged-tab">
+        <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>3. Flagged (<span id="flagged-count" class="tabular-count">0</span>)</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="export-tab" role="tab" aria-selected="false" aria-controls="export-tab">
+        <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>4. Export &amp; data</span>
+      </button>
+    </nav>
   </header>
 
-  <!-- Mandatory clinical disclaimer -->
-  <div class="disclaimer-banner">
-    <span class="warning-icon" aria-hidden="true">⚠️</span>
-    <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.</span>
-  </div>
-
-  <!-- Navigation bar -->
-  <nav class="main-nav" role="tablist" aria-label="ASHA Bol Sections">
-    <button type="button" class="nav-tab active" data-tab="record-tab" role="tab" aria-selected="true" aria-controls="record-tab">
-      <span class="tab-icon" aria-hidden="true">🎙️</span> 1. Record Visit
-    </button>
-    <button type="button" class="nav-tab" data-tab="visits-tab" role="tab" aria-selected="false" aria-controls="visits-tab">
-      <span class="tab-icon" aria-hidden="true">📋</span> 2. Visits List (<span id="visits-count">0</span>)
-    </button>
-    <button type="button" class="nav-tab" data-tab="flagged-tab" role="tab" aria-selected="false" aria-controls="flagged-tab">
-      <span class="tab-icon" aria-hidden="true">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
-    </button>
-    <button type="button" class="nav-tab" data-tab="export-tab" role="tab" aria-selected="false" aria-controls="export-tab">
-      <span class="tab-icon" aria-hidden="true">📊</span> 4. Export &amp; Data
-    </button>
-  </nav>
-
   <main id="main-content" class="main-container" tabindex="-1">
-    <!-- SYSTEM ERROR ALERTS (Permission / Unsupported / Offline / Speech Errors) -->
+    <!-- SYSTEM ALERTS -->
     <div id="offline-alert" class="alert alert-warning hidden" role="status" aria-live="polite">
-      <span aria-hidden="true">📡</span> <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition and server extraction require network connectivity, while your typed transcript stays preserved.
+      <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 12.86a10 10 0 0 1 5.17-2.89"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+      <span><strong>Offline mode:</strong> Speech recognition and extraction need connectivity. Your typed draft remains preserved.</span>
     </div>
 
     <div id="permission-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive">
-      <span aria-hidden="true">🎤</span> <strong>Microphone Permission Denied:</strong> Please click the camera/microphone icon in your browser address bar and select “Allow” to enable voice recording. You can also type notes manually in the box below.
+      <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+      <span><strong>Microphone permission denied:</strong> Allow microphone access in your browser bar, or type the visit note below.</span>
     </div>
 
     <div id="speech-error-alert" class="alert alert-warning hidden" role="alert" aria-live="assertive"></div>
@@ -69,10 +77,11 @@
     <div id="action-error-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive"></div>
 
     <div id="browser-warning" class="alert alert-warning hidden" role="status" aria-live="polite">
-      <span aria-hidden="true">🌐</span> <strong>Browser Speech Notice:</strong> Your browser does not support the Web Speech API natively. Please open in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for speech recognition, or enter text in the box below.
+      <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span><strong>Speech unavailable:</strong> Native voice recognition requires Google Chrome or Microsoft Edge. Enter the visit note manually below.</span>
     </div>
 
-    <!-- TOAST NOTIFICATION -->
+    <!-- TOAST -->
     <div id="toast-message" class="toast hidden" role="status" aria-live="polite"></div>
 
     <!-- SECTION 1: RECORD VISIT TAB -->
@@ -80,17 +89,21 @@
 
       <!-- STEP 1A: BENEFICIARY CONSENT NOTICE SCREEN -->
       <div id="consent-screen" class="card consent-card">
-        <div class="consent-header">
-          <span class="consent-icon" aria-hidden="true">📋</span>
-          <div>
-            <h2>Step 1: Beneficiary Informed Consent</h2>
-            <p class="section-desc">Before recording any field visit, obtain and document verbal consent.</p>
+        <div class="section-header">
+          <div class="title-with-icon">
+            <span class="title-icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="m9 14 2 2 4-4"/></svg>
+            </span>
+            <div>
+              <h2>Step 1: Beneficiary Informed Consent</h2>
+              <p class="section-desc">Obtain and record verbal consent before entering any visit note</p>
+            </div>
           </div>
         </div>
 
         <div class="consent-box">
           <p class="consent-text-en">
-            <strong>Mandatory Health Worker Declaration:</strong><br>
+            <strong>Health worker declaration:</strong>
             “I have explained to the beneficiary that their health notes and vitals will be recorded digitally using ASHA&nbsp;Bol to assist in their ongoing care, track immunization/ANC visits, and alert health supervisors in case of danger signs. The beneficiary has given verbal consent to proceed.”
           </p>
           <div class="consent-translations">
@@ -103,115 +116,117 @@
         <div class="consent-actions">
           <label class="consent-checkbox-label" for="consent-checkbox">
             <input type="checkbox" name="consent_confirmed" id="consent-checkbox" autocomplete="off">
-            <span><strong>Yes, verbal informed consent has been obtained from the beneficiary.</strong></span>
+            <span>Yes, verbal informed consent has been obtained from the beneficiary</span>
           </label>
           <button type="button" id="accept-consent-btn" class="btn btn-primary" disabled>
-            <span>Proceed to Voice Recording <span aria-hidden="true">🎙️</span></span>
+            <span>Confirm consent &amp; continue</span>
           </button>
         </div>
       </div>
 
-      <!-- STEP 1B: VOICE RECORDING SCREEN (Shown after consent accepted) -->
+      <!-- STEP 1B: VOICE-TO-LEDGER CAPTURE SCREEN -->
       <div id="recording-screen" class="card hidden">
         <div class="screen-title-row">
           <div>
             <h2>Step 2: Spoken Visit Note</h2>
-            <p class="section-desc">Speak naturally in your preferred language about the visit, vitals, symptoms, and actions.</p>
+            <p class="section-desc">Dictate or type the visit note in Hindi, Malayalam, Tamil, or Indian English</p>
           </div>
           <button type="button" id="reset-consent-btn" class="btn btn-sm btn-secondary" title="Reset beneficiary consent">
-            <span aria-hidden="true">🔒</span> Consent Verified (Reset)
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Reset consent</span>
           </button>
         </div>
 
-        <!-- Language selection -->
-        <div class="form-row language-row">
-          <label for="language-select"><strong>Spoken Language:</strong></label>
-          <select id="language-select" name="language" class="form-control" autocomplete="off">
-            <option value="hi-IN" selected>Hindi (हिन्दी - hi-IN)</option>
-            <option value="ml-IN">Malayalam (മലയാളം - ml-IN)</option>
-            <option value="ta-IN">Tamil (தமிழ் - ta-IN)</option>
-            <option value="en-IN">Indian English (en-IN)</option>
-          </select>
+        <!-- Capture Strip: Mic Button + Spoken Language -->
+        <div class="mic-recorder-bar">
+          <div class="mic-container">
+            <button type="button" id="mic-btn" class="mic-button" title="Start or stop voice dictation">
+              <span class="mic-circle" aria-hidden="true">
+                <svg class="mic-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+              </span>
+              <span class="mic-status-dot" aria-hidden="true"></span>
+              <span id="mic-status-label" class="mic-label">Start speaking</span>
+            </button>
+          </div>
+
+          <div class="language-row">
+            <label for="language-select">Spoken language</label>
+            <select id="language-select" name="language" class="form-control" autocomplete="off">
+              <option value="hi-IN" selected>Hindi (हिन्दी - hi-IN)</option>
+              <option value="ml-IN">Malayalam (മലയാളം - ml-IN)</option>
+              <option value="ta-IN">Tamil (தமிழ் - ta-IN)</option>
+              <option value="en-IN">Indian English (en-IN)</option>
+            </select>
+          </div>
         </div>
 
         <!-- Sample Utterance Quick Load -->
         <div class="sample-utterances">
-          <span class="sample-label">Quick Test Prompts:</span>
+          <span class="sample-label">Sample notes</span>
           <button type="button" class="btn-chip" data-sample="Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks" data-lang="en-IN">Normal ANC (BP 118/76)</button>
-          <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP &amp; Danger Sign (Hindi)</button>
-          <button type="button" class="btn-chip" data-sample="Newborn child Priya has fever 102 degrees, breast feeding well, paracetamol syrup advised" data-lang="en-IN">Newborn Fever</button>
-          <button type="button" class="btn-chip chip-warning" data-sample="BP 120 by 80, 5 months pregnant, calcium tablets provided" data-lang="en-IN">Missing Name Test</button>
-        </div>
-
-        <!-- Big Mic Button -->
-        <div class="mic-container">
-          <button type="button" id="mic-btn" class="mic-button" title="Click to start/stop speaking">
-            <span class="mic-circle" aria-hidden="true">
-              <span class="mic-icon">🎙️</span>
-            </span>
-            <span id="mic-status-label" class="mic-label">Click to Start Speaking</span>
-          </button>
+          <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP &amp; headache (Hindi)</button>
+          <button type="button" class="btn-chip" data-sample="Newborn child Priya has fever 102 degrees, breast feeding well, paracetamol syrup advised" data-lang="en-IN">Newborn fever</button>
+          <button type="button" class="btn-chip chip-warning" data-sample="BP 120 by 80, 5 months pregnant, calcium tablets provided" data-lang="en-IN">Missing name check</button>
         </div>
 
         <!-- Live transcript box -->
         <div class="transcript-section">
           <div class="section-header">
-            <label for="transcript-input"><strong>Transcript (Live Spoken / Fully Editable):</strong></label>
-            <span class="hint-text">You can edit or add details to the transcript anytime before parsing</span>
+            <label for="transcript-input">Visit transcript (editable)</label>
+            <span class="hint-text">Edit words anytime before extraction</span>
           </div>
-          <textarea id="transcript-input" name="transcript" rows="4" class="form-control" autocomplete="off" placeholder="Spoken words will appear here in real time. You can also type or edit this text directly…"></textarea>
+          <textarea id="transcript-input" name="transcript" rows="4" class="form-control" autocomplete="off" placeholder="Spoken words appear here; you can also type or edit directly…"></textarea>
           
           <div class="action-buttons">
             <button type="button" id="clear-btn" class="btn btn-secondary">Clear</button>
             <button type="button" id="parse-btn" class="btn btn-primary">
-              <span><span aria-hidden="true">⚡</span> Extract &amp; Check Danger Signs</span>
+              <span>Extract &amp; check danger signs</span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- STEP 1C: REVIEW & CONFIRM CARD (Shown after parsing) -->
+      <!-- STEP 1C: REVIEW & CONFIRM LEDGER SHEET -->
       <div id="review-card" class="card review-card hidden">
         <div class="review-header">
           <div>
-            <h2>Step 3: Review & Confirm Visit Record</h2>
-            <p class="section-desc">Review extracted fields and verify danger signs. <strong>Nothing is saved until you click Confirm.</strong></p>
+            <h2>Step 3: Review vitals &amp; danger checklist</h2>
+            <p class="section-desc">Verify every extracted field. Nothing is saved until you confirm</p>
           </div>
           <div class="header-badges">
-            <span class="badge badge-info" id="parser-type-badge">Parser: Basic</span>
-            <span class="badge badge-success" id="privacy-badge">PII De-identified</span>
+            <span class="badge badge-info" id="parser-type-badge">Engine: Basic</span>
+            <span class="badge badge-success" id="privacy-badge">PII de-identified</span>
           </div>
         </div>
 
-        <!-- Fallback Notice (shown if Gemini failed/timed out and basic parser took over) -->
         <div id="fallback-notice" class="alert alert-warning hidden" role="status" aria-live="polite"></div>
 
-        <!-- Plausibility Warning Banner (implausible vitals cleared for manual review) -->
         <div id="plausibility-banner" class="alert alert-warning hidden" role="status" aria-live="polite">
-          <strong><span aria-hidden="true">⚠️</span> Please Review Extracted Values:</strong>
-          <ul id="plausibility-list" class="banner-list"></ul>
+          <div>
+            <strong>Review cleared values</strong>
+            <ul id="plausibility-list" class="banner-list"></ul>
+          </div>
         </div>
 
-        <!-- Danger Signs Alert Banner -->
+        <!-- Deterministic Danger Referral Callout -->
         <div id="danger-banner" class="danger-banner hidden" role="alert" aria-live="assertive">
           <div class="danger-banner-header">
-            <span class="danger-icon" aria-hidden="true">🚨</span>
-            <h3>CRITICAL DANGER SIGNS DETECTED</h3>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <h3>Danger signs flagged</h3>
           </div>
           <ul id="danger-list" class="danger-list"></ul>
-          <p class="danger-action-note">Immediate Primary Health Centre (PHC) / Supervisor referral required according to national protocols.</p>
+          <p class="danger-action-note">Prompt Primary Health Centre (PHC) or supervisor referral recommended according to clinical guidelines.</p>
         </div>
 
-        <!-- Extracted form fields -->
         <form id="review-form" class="review-grid">
           <div class="form-group">
-            <label for="field-name">Beneficiary Name *</label>
+            <label for="field-name">Beneficiary name *</label>
             <input type="text" id="field-name" name="beneficiary_name" class="form-control" autocomplete="off" placeholder="e.g. Sunita Devi…">
             <p id="field-name-error" class="field-error-text hidden" role="alert"></p>
           </div>
 
           <div class="form-group">
-            <label for="field-type">Beneficiary Type</label>
+            <label for="field-type">Beneficiary type</label>
             <select id="field-type" name="beneficiary_type" class="form-control" autocomplete="off">
               <option value="pregnant woman">Pregnant Woman</option>
               <option value="newborn">Newborn</option>
@@ -221,33 +236,33 @@
           </div>
 
           <div class="form-group">
-            <label for="field-visit-type">Visit Type</label>
+            <label for="field-visit-type">Visit type</label>
             <input type="text" id="field-visit-type" name="visit_type" class="form-control" autocomplete="off" placeholder="e.g. Antenatal Care (ANC)…">
           </div>
 
           <div class="form-group">
-            <label for="field-pregnancy-months">Pregnancy Months (if pregnant)</label>
-            <input type="number" id="field-pregnancy-months" name="pregnancy_months" class="form-control" inputmode="numeric" min="1" max="10" autocomplete="off" placeholder="e.g. 8…">
+            <label for="field-pregnancy-months">Pregnancy months</label>
+            <input type="number" id="field-pregnancy-months" name="pregnancy_months" class="form-control tabular-input" inputmode="numeric" min="1" max="10" autocomplete="off" placeholder="e.g. 8…">
           </div>
 
           <div class="form-group">
-            <label for="field-bp-systolic">BP Systolic (mmHg)</label>
-            <input type="number" id="field-bp-systolic" name="bp_systolic" class="form-control" inputmode="numeric" autocomplete="off" placeholder="e.g. 118…">
+            <label for="field-bp-systolic">BP systolic (mmHg)</label>
+            <input type="number" id="field-bp-systolic" name="bp_systolic" class="form-control tabular-input" inputmode="numeric" autocomplete="off" placeholder="e.g. 118…">
           </div>
 
           <div class="form-group">
-            <label for="field-bp-diastolic">BP Diastolic (mmHg)</label>
-            <input type="number" id="field-bp-diastolic" name="bp_diastolic" class="form-control" inputmode="numeric" autocomplete="off" placeholder="e.g. 76…">
+            <label for="field-bp-diastolic">BP diastolic (mmHg)</label>
+            <input type="number" id="field-bp-diastolic" name="bp_diastolic" class="form-control tabular-input" inputmode="numeric" autocomplete="off" placeholder="e.g. 76…">
           </div>
 
           <div class="form-group">
             <label for="field-hemoglobin">Hemoglobin (g/dL)</label>
-            <input type="number" step="0.1" id="field-hemoglobin" name="hemoglobin" class="form-control" inputmode="decimal" autocomplete="off" placeholder="e.g. 11.5…">
+            <input type="number" step="0.1" id="field-hemoglobin" name="hemoglobin" class="form-control tabular-input" inputmode="decimal" autocomplete="off" placeholder="e.g. 11.5…">
           </div>
 
           <div class="form-group">
-            <label for="field-next-visit">Next Visit Due Date</label>
-            <input type="date" id="field-next-visit" name="next_visit_date" class="form-control" autocomplete="off">
+            <label for="field-next-visit">Next visit due date</label>
+            <input type="date" id="field-next-visit" name="next_visit_date" class="form-control tabular-input" autocomplete="off">
           </div>
 
           <div class="form-group full-width">
@@ -256,20 +271,20 @@
           </div>
 
           <div class="form-group full-width">
-            <label for="field-actions">Actions Taken (comma-separated)</label>
+            <label for="field-actions">Actions taken (comma-separated)</label>
             <input type="text" id="field-actions" name="actions_taken" class="form-control" autocomplete="off" placeholder="e.g. IFA tablets given, paracetamol advised…">
           </div>
 
           <div class="form-group full-width">
-            <span id="raw-transcript-label" class="field-heading-label">Raw Spoken Transcript</span>
+            <span id="raw-transcript-label" class="field-heading-label">Raw spoken transcript</span>
             <div id="field-raw-transcript" class="raw-transcript-view" aria-labelledby="raw-transcript-label"></div>
           </div>
         </form>
 
         <div class="review-actions">
-          <button type="button" id="cancel-review-btn" class="btn btn-secondary">Edit Voice Note</button>
+          <button type="button" id="cancel-review-btn" class="btn btn-secondary">Edit note</button>
           <button type="button" id="confirm-save-btn" class="btn btn-success">
-            <span><span aria-hidden="true">✅</span> Confirm &amp; Save Visit Record</span>
+            <span>Confirm &amp; save visit</span>
           </button>
         </div>
       </div>
@@ -280,19 +295,22 @@
       <div class="card">
         <div class="section-header">
           <div>
-            <h2>Saved Visit Records</h2>
-            <p class="section-desc">Tap any row to view expanded clinical details, vitals, and actions taken.</p>
+            <h2>Saved visit ledger</h2>
+            <p class="section-desc">Select a visit row to inspect vitals, trigger notes, and actions taken</p>
           </div>
-          <button type="button" id="refresh-visits-btn" class="btn btn-sm btn-secondary"><span aria-hidden="true">🔄</span> Refresh</button>
+          <button type="button" id="refresh-visits-btn" class="btn btn-sm btn-secondary">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>Refresh</span>
+          </button>
         </div>
 
-        <!-- Due Follow-ups Banner / Section -->
+        <!-- Due Follow-ups Section -->
         <div id="due-followups-card" class="due-card hidden">
           <div class="due-header">
-            <span class="due-icon" aria-hidden="true">⏰</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             <div>
-              <h3>Follow-ups Due Today or Overdue (<span id="due-badge-count">0</span>)</h3>
-              <p class="due-subtext">Beneficiaries requiring prompt field visits or telephone follow-up.</p>
+              <h3>Follow-ups due today or overdue (<span id="due-badge-count" class="tabular-count">0</span>)</h3>
+              <p class="due-subtext">Beneficiaries due for field check-in or phone follow-up</p>
             </div>
           </div>
           <div id="due-list-container" class="due-list"></div>
@@ -304,9 +322,9 @@
               <tr>
                 <th>Beneficiary</th>
                 <th>Type</th>
-                <th>Visit Date</th>
-                <th>Status / Danger</th>
-                <th>Next Due</th>
+                <th>Visit date</th>
+                <th>Status</th>
+                <th>Next due</th>
                 <th>Details</th>
               </tr>
             </thead>
@@ -318,9 +336,9 @@
           </table>
         </div>
         <div id="visits-pagination" class="pagination-bar hidden">
-          <button id="prev-page-btn" type="button" class="btn btn-sm btn-secondary">← Previous</button>
+          <button id="prev-page-btn" type="button" class="btn btn-sm btn-secondary">Previous</button>
           <span id="page-info-label" class="page-info-label"></span>
-          <button id="next-page-btn" type="button" class="btn btn-sm btn-secondary">Next →</button>
+          <button id="next-page-btn" type="button" class="btn btn-sm btn-secondary">Next</button>
         </div>
       </div>
     </section>
@@ -330,8 +348,8 @@
       <div class="card">
         <div class="section-header">
           <div>
-            <h2><span aria-hidden="true">🚨</span> Flagged Danger Cases (Supervisor / MO Review)</h2>
-            <p class="section-desc">High-risk cases requiring urgent primary health centre referral or follow-up.</p>
+            <h2>Flagged danger cases (Supervisor review)</h2>
+            <p class="section-desc">Visits meeting deterministic referral criteria, sorted newest first</p>
           </div>
           <span class="badge badge-danger" id="flagged-badge-count">0 Cases Flagged</span>
         </div>
@@ -339,9 +357,9 @@
           <div class="empty-state">No danger signs flagged so far.</div>
         </div>
         <div id="flagged-pagination" class="pagination-bar hidden">
-          <button id="prev-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">← Previous</button>
+          <button id="prev-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">Previous</button>
           <span id="flagged-page-info-label" class="page-info-label"></span>
-          <button id="next-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">Next →</button>
+          <button id="next-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">Next</button>
         </div>
       </div>
     </section>
@@ -349,40 +367,41 @@
     <!-- SECTION 4: EXPORT & TOOLS -->
     <section id="export-tab" class="tab-pane" role="tabpanel">
       <div class="card">
-        <h2>Data Export &amp; Demo Tools</h2>
-        <p class="section-desc">Download records for administrative reporting or load synthetic test data for evaluation.</p>
+        <h2>Data export &amp; evaluation tools</h2>
+        <p class="section-desc">Download recorded visits for offline review or populate synthetic sample visits</p>
 
         <div class="export-grid">
           <div class="export-box">
-            <h3><span aria-hidden="true">📥</span> Export to CSV</h3>
+            <h3>Export to CSV</h3>
             <p>Download all recorded visits in standard CSV format for offline reporting.</p>
             <a href="/api/export.csv" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
-              <span><span aria-hidden="true">📊</span> Download CSV File</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Download CSV file</span>
             </a>
           </div>
 
           <div id="seed-box" class="export-box hidden">
-            <h3><span aria-hidden="true">🌱</span> Seed Synthetic Demo Data</h3>
-            <p>Populate the database with realistic synthetic sample visits (including flagged high BP and danger cases).</p>
-            <button type="button" id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
+            <h3>Seed synthetic demo data</h3>
+            <p>Populate the local ledger with synthetic sample visits across languages, including flagged cases.</p>
+            <button type="button" id="seed-data-btn" class="btn btn-secondary">Load sample visits</button>
           </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Footer with status badges -->
+  <!-- Quiet Ledger Footer -->
   <footer class="app-footer">
     <div class="footer-container">
       <div class="footer-badges">
-        <span class="footer-item"><strong>Speech Engine:</strong> <span id="speech-engine-label">Web Speech API (Browser native)</span></span>
-        <span class="footer-separator" aria-hidden="true">•</span>
-        <span class="footer-item"><strong>Extraction Engine:</strong> <span id="extraction-engine-label">Detecting…</span></span>
-        <span class="footer-separator" aria-hidden="true">•</span>
-        <span class="footer-item"><strong>Storage:</strong> SQLite (Local Docker Volume)</span>
+        <span class="footer-item"><strong>Speech:</strong> <span id="speech-engine-label">Web Speech API (Browser native)</span></span>
+        <span class="footer-separator" aria-hidden="true">·</span>
+        <span class="footer-item"><strong>Extraction:</strong> <span id="extraction-engine-label">Detecting…</span></span>
+        <span class="footer-separator" aria-hidden="true">·</span>
+        <span class="footer-item"><strong>Storage:</strong> SQLite (Local volume)</span>
       </div>
       <div class="footer-subtext">
-        <span translate="no">ASHA&nbsp;Bol</span> Prototype • Round 2 Submission • Synthetic Data Only • No Real Patient Identifiers
+        <span translate="no">ASHA&nbsp;Bol</span> Field Companion · Synthetic data only · Do not enter real patient identifiers
       </div>
     </div>
   </footer>
