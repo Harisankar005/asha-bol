@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Form Fields
   const fieldName = document.getElementById('field-name');
+  const fieldNameError = document.getElementById('field-name-error');
   const fieldType = document.getElementById('field-type');
   const fieldVisitType = document.getElementById('field-visit-type');
   const fieldPregnancyMonths = document.getElementById('field-pregnancy-months');
@@ -68,6 +69,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const refreshVisitsBtn = document.getElementById('refresh-visits-btn');
   const flaggedCardsContainer = document.getElementById('flagged-cards-container');
   const flaggedBadgeCount = document.getElementById('flagged-badge-count');
+  const flaggedPagination = document.getElementById('flagged-pagination');
+  const prevFlaggedPageBtn = document.getElementById('prev-flagged-page-btn');
+  const nextFlaggedPageBtn = document.getElementById('next-flagged-page-btn');
+  const flaggedPageInfoLabel = document.getElementById('flagged-page-info-label');
   const seedBox = document.getElementById('seed-box');
   const seedDataBtn = document.getElementById('seed-data-btn');
   const dueFollowupsCard = document.getElementById('due-followups-card');
@@ -81,7 +86,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // App State
   const PAGE_SIZE = 50;
   let allVisitsCache = [];
+  let flaggedVisitsCache = [];
   let currentPage = 1;
+  let currentFlaggedPage = 1;
   let speechAdapter = null;
   let serverHealth = null;
   let consentGiven = false;
@@ -130,13 +137,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function formatDateIN(dateStr) {
     if (!dateStr) return '—';
-    const pureDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).trim());
-    if (pureDateMatch) {
-      return `${pureDateMatch[3]}/${pureDateMatch[2]}/${pureDateMatch[1]}`;
-    }
-    const dt = new Date(dateStr);
-    if (isNaN(dt.getTime())) return dateStr;
     const tz = (serverHealth && serverHealth.app_timezone) || 'Asia/Kolkata';
+    const pureDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).trim());
+    const dt = pureDateMatch
+      ? new Date(Date.UTC(Number(pureDateMatch[1]), Number(pureDateMatch[2]) - 1, Number(pureDateMatch[3]), 6, 30, 0))
+      : new Date(dateStr);
+    if (isNaN(dt.getTime())) return dateStr;
     return new Intl.DateTimeFormat('en-IN', {
       timeZone: tz,
       day: '2-digit',
@@ -229,28 +235,56 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('offline', updateNetworkStatus);
 
   // -------------------------------------------------------------
-  // 4. Tab Navigation
+  // 4. Tab Navigation (URL-synced + Keyboard Arrow Support)
   // -------------------------------------------------------------
-  tabs.forEach(tab => {
+  function activateTab(targetTabId, syncUrl = true) {
+    tabs.forEach(t => {
+      const isMatch = t.getAttribute('data-tab') === targetTabId;
+      t.classList.toggle('active', isMatch);
+      t.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    tabPanes.forEach(p => {
+      p.classList.toggle('active', p.id === targetTabId);
+    });
+
+    if (syncUrl && window.location && window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      if (targetTabId === 'record-tab') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', targetTabId);
+      }
+      window.history.replaceState({}, '', url);
+    }
+
+    showActionError(null);
+    if (targetTabId === 'visits-tab' || targetTabId === 'flagged-tab') {
+      loadVisits();
+    }
+  }
+
+  tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      const targetTabId = tab.getAttribute('data-tab');
-      tabs.forEach(t => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tabPanes.forEach(p => p.classList.remove('active'));
+      activateTab(tab.getAttribute('data-tab'));
+    });
 
-      tab.classList.add('active');
-      tab.setAttribute('aria-selected', 'true');
-      const targetPane = document.getElementById(targetTabId);
-      if (targetPane) targetPane.classList.add('active');
-
-      showActionError(null);
-      if (targetTabId === 'visits-tab' || targetTabId === 'flagged-tab') {
-        loadVisits();
+    tab.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const nextIdx = (index + delta + tabs.length) % tabs.length;
+        tabs[nextIdx].focus();
+        activateTab(tabs[nextIdx].getAttribute('data-tab'));
       }
     });
   });
+
+  const initialTab = (window.location && window.location.search)
+    ? new URLSearchParams(window.location.search).get('tab')
+    : null;
+  if (initialTab && document.getElementById(initialTab)) {
+    activateTab(initialTab, false);
+  }
 
   // -------------------------------------------------------------
   // 5. Consent Step Logic (Always unchecked on every page load)
@@ -295,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
       language: languageSelect.value,
       onStart: () => {
         micBtn.classList.add('recording');
-        micStatusLabel.textContent = 'Listening... Speak your visit note';
+        micStatusLabel.textContent = 'Listening… Speak your visit note';
         permissionAlert.classList.add('hidden');
         showSpeechError(null);
       },
@@ -396,7 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     parseBtn.disabled = true;
-    parseBtn.textContent = '⏳ Extracting & Checking Danger Signs...';
+    parseBtn.textContent = '⏳ Extracting & Checking Danger Signs…';
 
     try {
       const res = await fetch('/api/extract', {
@@ -502,13 +536,45 @@ document.addEventListener('DOMContentLoaded', () => {
     transcriptInput.scrollIntoView({ behavior: 'smooth' });
   });
 
+  function clearFieldNameError() {
+    if (fieldNameError) {
+      fieldNameError.textContent = '';
+      fieldNameError.classList.add('hidden');
+    }
+    if (fieldName) {
+      fieldName.removeAttribute('aria-invalid');
+      fieldName.removeAttribute('aria-describedby');
+    }
+  }
+
+  if (fieldName) {
+    fieldName.addEventListener('input', clearFieldNameError);
+  }
+
+  // Warn user before accidental close when unconfirmed review or typed draft exists
+  window.addEventListener('beforeunload', (e) => {
+    const hasReviewOpen = reviewCard && !reviewCard.classList.contains('hidden');
+    const hasDraftText = transcriptInput && transcriptInput.value.trim().length > 0;
+    if (hasReviewOpen || hasDraftText) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
   // -------------------------------------------------------------
   // 9. Confirm & Save Step (POST /api/visits)
   // -------------------------------------------------------------
   confirmSaveBtn.addEventListener('click', async () => {
     showActionError(null);
+    clearFieldNameError();
     const name = fieldName.value.trim();
     if (!name) {
+      if (fieldNameError) {
+        fieldNameError.textContent = 'Beneficiary Name is required before saving.';
+        fieldNameError.classList.remove('hidden');
+        fieldName.setAttribute('aria-invalid', 'true');
+        fieldName.setAttribute('aria-describedby', 'field-name-error');
+      }
       showActionError('Beneficiary Name is missing. Please enter the beneficiary name before confirming.');
       fieldName.focus();
       return;
@@ -543,7 +609,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     confirmSaveBtn.disabled = true;
-    confirmSaveBtn.textContent = 'Saving...';
+    confirmSaveBtn.textContent = 'Saving…';
 
     try {
       const res = await fetch('/api/visits', {
@@ -697,8 +763,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const tdNext = el('td', null, nextDueStr);
 
       const tdAction = document.createElement('td');
+      const detailRowId = `detail-row-${startIdx + idx}`;
       const expandBtn = el('button', 'expand-btn');
       expandBtn.type = 'button';
+      expandBtn.setAttribute('aria-expanded', 'false');
+      expandBtn.setAttribute('aria-controls', detailRowId);
       const expandText = el('span', null, 'Expand');
       expandBtn.appendChild(expandText);
       expandBtn.appendChild(document.createTextNode(' ▼'));
@@ -708,7 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Expandable Detail Row (100% textContent, zero untrusted HTML interpolation)
       const detailTr = el('tr', 'visit-details-row hidden');
-      detailTr.id = `detail-row-${startIdx + idx}`;
+      detailTr.id = detailRowId;
       const detailTd = document.createElement('td');
       detailTd.colSpan = 6;
 
@@ -760,16 +829,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const rawBox = el('div', 'raw-transcript-view mt-md');
       rawBox.appendChild(el('strong', null, 'Original Spoken Transcript: '));
-      rawBox.appendChild(document.createTextNode(`"${v.raw_transcript || ''}"`));
+      rawBox.appendChild(document.createTextNode(`“${v.raw_transcript || ''}”`));
       detailTd.appendChild(rawBox);
 
       detailTr.appendChild(detailTd);
 
-      tr.addEventListener('click', () => {
+      const toggleDetailRow = () => {
         const isHidden = detailTr.classList.contains('hidden');
         detailTr.classList.toggle('hidden');
         expandText.textContent = isHidden ? 'Collapse' : 'Expand';
+        expandBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+      };
+
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        toggleDetailRow();
       });
+      expandBtn.addEventListener('click', toggleDetailRow);
 
       visitsTbody.appendChild(tr);
       visitsTbody.appendChild(detailTr);
@@ -795,17 +871,40 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderFlaggedCases(visits) {
-    const flagged = visits.filter(v => v.has_danger_signs);
-    flaggedCount.textContent = flagged.length;
-    flaggedBadgeCount.textContent = `${flagged.length} Cases Flagged`;
-    flaggedCardsContainer.textContent = '';
+    flaggedVisitsCache = visits.filter(v => v.has_danger_signs);
+    currentFlaggedPage = 1;
+    flaggedCount.textContent = flaggedVisitsCache.length;
+    flaggedBadgeCount.textContent = `${flaggedVisitsCache.length} Cases Flagged`;
+    renderFlaggedPage();
+  }
 
-    if (flagged.length === 0) {
+  function renderFlaggedPage() {
+    flaggedCardsContainer.textContent = '';
+    const total = flaggedVisitsCache.length;
+
+    if (total === 0) {
       flaggedCardsContainer.appendChild(el('div', 'empty-state', 'No danger signs flagged so far. All beneficiaries stable.'));
+      if (flaggedPagination) flaggedPagination.classList.add('hidden');
       return;
     }
 
-    flagged.forEach(f => {
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (currentFlaggedPage > totalPages) currentFlaggedPage = totalPages;
+    const startIdx = (currentFlaggedPage - 1) * PAGE_SIZE;
+    const pageFlagged = flaggedVisitsCache.slice(startIdx, startIdx + PAGE_SIZE);
+
+    if (flaggedPagination) {
+      if (total > PAGE_SIZE) {
+        flaggedPagination.classList.remove('hidden');
+        flaggedPageInfoLabel.textContent = `Showing ${startIdx + 1}–${Math.min(startIdx + PAGE_SIZE, total)} of ${total} (Page ${currentFlaggedPage}/${totalPages})`;
+        prevFlaggedPageBtn.disabled = currentFlaggedPage <= 1;
+        nextFlaggedPageBtn.disabled = currentFlaggedPage >= totalPages;
+      } else {
+        flaggedPagination.classList.add('hidden');
+      }
+    }
+
+    pageFlagged.forEach(f => {
       const card = el('div', 'flagged-card');
       const header = el('div', 'section-header');
       const h3 = document.createElement('h3');
@@ -849,7 +948,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const rawDiv = el('div', 'raw-transcript-view mt-sm');
       const smallRaw = document.createElement('small');
       smallRaw.appendChild(el('strong', null, 'Note: '));
-      smallRaw.appendChild(document.createTextNode(`"${f.raw_transcript || ''}"`));
+      smallRaw.appendChild(document.createTextNode(`“${f.raw_transcript || ''}”`));
       rawDiv.appendChild(smallRaw);
       card.appendChild(rawDiv);
 
@@ -857,10 +956,28 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (prevFlaggedPageBtn) {
+    prevFlaggedPageBtn.addEventListener('click', () => {
+      if (currentFlaggedPage > 1) {
+        currentFlaggedPage -= 1;
+        renderFlaggedPage();
+      }
+    });
+  }
+  if (nextFlaggedPageBtn) {
+    nextFlaggedPageBtn.addEventListener('click', () => {
+      const totalPages = Math.max(1, Math.ceil(flaggedVisitsCache.length / PAGE_SIZE));
+      if (currentFlaggedPage < totalPages) {
+        currentFlaggedPage += 1;
+        renderFlaggedPage();
+      }
+    });
+  }
+
   if (seedDataBtn) {
     seedDataBtn.addEventListener('click', async () => {
       seedDataBtn.disabled = true;
-      seedDataBtn.textContent = 'Loading Sample Data...';
+      seedDataBtn.textContent = 'Loading Sample Data…';
       try {
         const res = await fetch('/api/seed', { method: 'POST' });
         if (!res.ok) throw new Error('Seeding failed');

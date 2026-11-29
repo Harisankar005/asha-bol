@@ -3,27 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8fafc">
   <title>ASHA Bol - Voice-First Health Visit Assistant</title>
   <link rel="stylesheet" href="/static/css/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>">
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
   <!-- Top Demo / Synthetic Data Banner -->
   <div class="synthetic-notice-banner">
-    🔒 <strong>Demo only:</strong> synthetic data, do not enter real patient information.
+    <span aria-hidden="true">🔒</span> <strong>Demo only:</strong> synthetic data, do not enter real patient information.
   </div>
 
   <header class="app-header">
     <div class="header-content">
       <div class="logo-area">
-        <span class="logo-icon">🩺</span>
+        <span class="logo-icon" aria-hidden="true">🩺</span>
         <div>
-          <h1>ASHA Bol <span class="hindi-text">आशा बोल</span></h1>
-          <p class="tagline">Voice-First Health Companion for ASHA & Anganwadi Workers</p>
+          <h1><span translate="no">ASHA&nbsp;Bol</span> <span class="hindi-text" lang="hi">आशा बोल</span></h1>
+          <p class="tagline">Voice-First Health Companion for ASHA &amp; Anganwadi Workers</p>
         </div>
       </div>
       <div class="header-badges">
-        <span id="service-badge" class="badge badge-warning">Connecting services...</span>
+        <span id="service-badge" class="badge badge-warning">Connecting services…</span>
         <span id="network-badge" class="badge badge-success">Online</span>
       </div>
     </div>
@@ -31,34 +34,34 @@
 
   <!-- Mandatory clinical disclaimer -->
   <div class="disclaimer-banner">
-    <span class="warning-icon">⚠️</span>
+    <span class="warning-icon" aria-hidden="true">⚠️</span>
     <span><strong>Notice:</strong> Illustrative checklist, must be validated by a clinician before any real use. This tool does not diagnose.</span>
   </div>
 
   <!-- Navigation bar -->
   <nav class="main-nav" role="tablist" aria-label="ASHA Bol Sections">
-    <button class="nav-tab active" data-tab="record-tab" role="tab" aria-selected="true" aria-controls="record-tab">
+    <button type="button" class="nav-tab active" data-tab="record-tab" role="tab" aria-selected="true" aria-controls="record-tab">
       <span class="tab-icon" aria-hidden="true">🎙️</span> 1. Record Visit
     </button>
-    <button class="nav-tab" data-tab="visits-tab" role="tab" aria-selected="false" aria-controls="visits-tab">
+    <button type="button" class="nav-tab" data-tab="visits-tab" role="tab" aria-selected="false" aria-controls="visits-tab">
       <span class="tab-icon" aria-hidden="true">📋</span> 2. Visits List (<span id="visits-count">0</span>)
     </button>
-    <button class="nav-tab" data-tab="flagged-tab" role="tab" aria-selected="false" aria-controls="flagged-tab">
+    <button type="button" class="nav-tab" data-tab="flagged-tab" role="tab" aria-selected="false" aria-controls="flagged-tab">
       <span class="tab-icon" aria-hidden="true">🚨</span> 3. Flagged Danger Cases (<span id="flagged-count">0</span>)
     </button>
-    <button class="nav-tab" data-tab="export-tab" role="tab" aria-selected="false" aria-controls="export-tab">
-      <span class="tab-icon" aria-hidden="true">📊</span> 4. Export & Data
+    <button type="button" class="nav-tab" data-tab="export-tab" role="tab" aria-selected="false" aria-controls="export-tab">
+      <span class="tab-icon" aria-hidden="true">📊</span> 4. Export &amp; Data
     </button>
   </nav>
 
-  <main class="main-container">
+  <main id="main-content" class="main-container" tabindex="-1">
     <!-- SYSTEM ERROR ALERTS (Permission / Unsupported / Offline / Speech Errors) -->
     <div id="offline-alert" class="alert alert-warning hidden" role="status" aria-live="polite">
-      📡 <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition and server extraction require network connectivity, while your typed transcript stays preserved.
+      <span aria-hidden="true">📡</span> <strong>Offline Mode:</strong> Internet connection lost. Voice speech recognition and server extraction require network connectivity, while your typed transcript stays preserved.
     </div>
 
     <div id="permission-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive">
-      🎤 <strong>Microphone Permission Denied:</strong> Please click the camera/microphone icon in your browser address bar and select "Allow" to enable voice recording. You can also type notes manually in the box below.
+      <span aria-hidden="true">🎤</span> <strong>Microphone Permission Denied:</strong> Please click the camera/microphone icon in your browser address bar and select “Allow” to enable voice recording. You can also type notes manually in the box below.
     </div>
 
     <div id="speech-error-alert" class="alert alert-warning hidden" role="alert" aria-live="assertive"></div>
@@ -66,19 +69,19 @@
     <div id="action-error-alert" class="alert alert-danger hidden" role="alert" aria-live="assertive"></div>
 
     <div id="browser-warning" class="alert alert-warning hidden" role="status" aria-live="polite">
-      🌐 <strong>Browser Speech Notice:</strong> Your browser does not support the Web Speech API natively. Please open in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for speech recognition, or enter text in the box below.
+      <span aria-hidden="true">🌐</span> <strong>Browser Speech Notice:</strong> Your browser does not support the Web Speech API natively. Please open in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for speech recognition, or enter text in the box below.
     </div>
 
     <!-- TOAST NOTIFICATION -->
     <div id="toast-message" class="toast hidden" role="status" aria-live="polite"></div>
 
     <!-- SECTION 1: RECORD VISIT TAB -->
-    <section id="record-tab" class="tab-pane active">
+    <section id="record-tab" class="tab-pane active" role="tabpanel">
 
       <!-- STEP 1A: BENEFICIARY CONSENT NOTICE SCREEN -->
       <div id="consent-screen" class="card consent-card">
         <div class="consent-header">
-          <span class="consent-icon">📋</span>
+          <span class="consent-icon" aria-hidden="true">📋</span>
           <div>
             <h2>Step 1: Beneficiary Informed Consent</h2>
             <p class="section-desc">Before recording any field visit, obtain and document verbal consent.</p>
@@ -88,22 +91,22 @@
         <div class="consent-box">
           <p class="consent-text-en">
             <strong>Mandatory Health Worker Declaration:</strong><br>
-            "I have explained to the beneficiary that their health notes and vitals will be recorded digitally using ASHA Bol to assist in their ongoing care, track immunization/ANC visits, and alert health supervisors in case of danger signs. The beneficiary has given verbal consent to proceed."
+            “I have explained to the beneficiary that their health notes and vitals will be recorded digitally using ASHA&nbsp;Bol to assist in their ongoing care, track immunization/ANC visits, and alert health supervisors in case of danger signs. The beneficiary has given verbal consent to proceed.”
           </p>
           <div class="consent-translations">
-            <p><strong>हिन्दी:</strong> मैंने लाभार्थी को समझाया है कि उनकी जानकारी स्वास्थ्य देखभाल के लिए डिजिटल रूप से दर्ज की जा रही है और उन्होंने सहमति दी है।</p>
-            <p><strong>മലയാളം:</strong> ആരോഗ്യ പരിപാലനത്തിനായി വിവരങ്ങൾ ഡിജിറ്റലായി രേഖപ്പെടുത്തുന്നതിന് ഗുണഭോക്താവ് വാക്കാലുള്ള സമ്മതം നൽകിയിട്ടുണ്ട്.</p>
-            <p><strong>தமிழ்:</strong> சுகாதார பராமரிப்புக்காக தகவல்கள் பதிவு செய்யப்படுவதை பயனாளியிடம் விளக்கி வாய்மொழி ஒப்புதல் பெறப்பட்டது.</p>
+            <p lang="hi"><strong>हिन्दी:</strong> मैंने लाभार्थी को समझाया है कि उनकी जानकारी स्वास्थ्य देखभाल के लिए डिजिटल रूप से दर्ज की जा रही है और उन्होंने सहमति दी है।</p>
+            <p lang="ml"><strong>മലയാളം:</strong> ആരോഗ്യ പരിപാലനത്തിനായി വിവരങ്ങൾ ഡിജിറ്റലായി രേഖപ്പെടുത്തുന്നതിന് ഗുണഭോക്താവ് വാക്കാലുള്ള സമ്മതം നൽകിയിട്ടുണ്ട്.</p>
+            <p lang="ta"><strong>தமிழ்:</strong> சுகாதார பராமரிப்புக்காக தகவல்கள் பதிவு செய்யப்படுவதை பயனாளியிடம் விளக்கி வாய்மொழி ஒப்புதல் பெறப்பட்டது.</p>
           </div>
         </div>
 
         <div class="consent-actions">
-          <label class="consent-checkbox-label">
-            <input type="checkbox" id="consent-checkbox" autocomplete="off">
+          <label class="consent-checkbox-label" for="consent-checkbox">
+            <input type="checkbox" name="consent_confirmed" id="consent-checkbox" autocomplete="off">
             <span><strong>Yes, verbal informed consent has been obtained from the beneficiary.</strong></span>
           </label>
-          <button id="accept-consent-btn" class="btn btn-primary" disabled>
-            <span>Proceed to Voice Recording 🎙️</span>
+          <button type="button" id="accept-consent-btn" class="btn btn-primary" disabled>
+            <span>Proceed to Voice Recording <span aria-hidden="true">🎙️</span></span>
           </button>
         </div>
       </div>
@@ -115,15 +118,15 @@
             <h2>Step 2: Spoken Visit Note</h2>
             <p class="section-desc">Speak naturally in your preferred language about the visit, vitals, symptoms, and actions.</p>
           </div>
-          <button id="reset-consent-btn" class="btn btn-sm btn-secondary" title="Reset beneficiary consent">
-            🔒 Consent Verified (Reset)
+          <button type="button" id="reset-consent-btn" class="btn btn-sm btn-secondary" title="Reset beneficiary consent">
+            <span aria-hidden="true">🔒</span> Consent Verified (Reset)
           </button>
         </div>
 
         <!-- Language selection -->
         <div class="form-row language-row">
           <label for="language-select"><strong>Spoken Language:</strong></label>
-          <select id="language-select" class="form-control">
+          <select id="language-select" name="language" class="form-control" autocomplete="off">
             <option value="hi-IN" selected>Hindi (हिन्दी - hi-IN)</option>
             <option value="ml-IN">Malayalam (മലയാളം - ml-IN)</option>
             <option value="ta-IN">Tamil (தமிழ் - ta-IN)</option>
@@ -135,17 +138,17 @@
         <div class="sample-utterances">
           <span class="sample-label">Quick Test Prompts:</span>
           <button type="button" class="btn-chip" data-sample="Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks" data-lang="en-IN">Normal ANC (BP 118/76)</button>
-          <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP & Danger Sign (Hindi)</button>
+          <button type="button" class="btn-chip chip-danger" data-sample="Radha ka BP 150 by 100 hai, sar mein dard aur dhundhla dikh raha hai" data-lang="hi-IN">High BP &amp; Danger Sign (Hindi)</button>
           <button type="button" class="btn-chip" data-sample="Newborn child Priya has fever 102 degrees, breast feeding well, paracetamol syrup advised" data-lang="en-IN">Newborn Fever</button>
           <button type="button" class="btn-chip chip-warning" data-sample="BP 120 by 80, 5 months pregnant, calcium tablets provided" data-lang="en-IN">Missing Name Test</button>
         </div>
 
         <!-- Big Mic Button -->
         <div class="mic-container">
-          <button id="mic-btn" class="mic-button" title="Click to start/stop speaking">
-            <div class="mic-circle">
+          <button type="button" id="mic-btn" class="mic-button" title="Click to start/stop speaking">
+            <span class="mic-circle" aria-hidden="true">
               <span class="mic-icon">🎙️</span>
-            </div>
+            </span>
             <span id="mic-status-label" class="mic-label">Click to Start Speaking</span>
           </button>
         </div>
@@ -156,12 +159,12 @@
             <label for="transcript-input"><strong>Transcript (Live Spoken / Fully Editable):</strong></label>
             <span class="hint-text">You can edit or add details to the transcript anytime before parsing</span>
           </div>
-          <textarea id="transcript-input" rows="4" class="form-control" placeholder="Spoken words will appear here in real time. You can also type or edit this text directly..."></textarea>
+          <textarea id="transcript-input" name="transcript" rows="4" class="form-control" autocomplete="off" placeholder="Spoken words will appear here in real time. You can also type or edit this text directly…"></textarea>
           
           <div class="action-buttons">
-            <button id="clear-btn" class="btn btn-secondary">Clear</button>
-            <button id="parse-btn" class="btn btn-primary">
-              <span>⚡ Extract & Check Danger Signs</span>
+            <button type="button" id="clear-btn" class="btn btn-secondary">Clear</button>
+            <button type="button" id="parse-btn" class="btn btn-primary">
+              <span><span aria-hidden="true">⚡</span> Extract &amp; Check Danger Signs</span>
             </button>
           </div>
         </div>
@@ -185,14 +188,14 @@
 
         <!-- Plausibility Warning Banner (implausible vitals cleared for manual review) -->
         <div id="plausibility-banner" class="alert alert-warning hidden" role="status" aria-live="polite">
-          <strong>⚠️ Please Review Extracted Values:</strong>
+          <strong><span aria-hidden="true">⚠️</span> Please Review Extracted Values:</strong>
           <ul id="plausibility-list" class="banner-list"></ul>
         </div>
 
         <!-- Danger Signs Alert Banner -->
         <div id="danger-banner" class="danger-banner hidden" role="alert" aria-live="assertive">
           <div class="danger-banner-header">
-            <span class="danger-icon">🚨</span>
+            <span class="danger-icon" aria-hidden="true">🚨</span>
             <h3>CRITICAL DANGER SIGNS DETECTED</h3>
           </div>
           <ul id="danger-list" class="danger-list"></ul>
@@ -203,12 +206,13 @@
         <form id="review-form" class="review-grid">
           <div class="form-group">
             <label for="field-name">Beneficiary Name *</label>
-            <input type="text" id="field-name" class="form-control" placeholder="(Required - enter if missing in audio)">
+            <input type="text" id="field-name" name="beneficiary_name" class="form-control" autocomplete="off" placeholder="e.g. Sunita Devi…">
+            <p id="field-name-error" class="field-error-text hidden" role="alert"></p>
           </div>
 
           <div class="form-group">
             <label for="field-type">Beneficiary Type</label>
-            <select id="field-type" class="form-control">
+            <select id="field-type" name="beneficiary_type" class="form-control" autocomplete="off">
               <option value="pregnant woman">Pregnant Woman</option>
               <option value="newborn">Newborn</option>
               <option value="child">Child</option>
@@ -218,74 +222,74 @@
 
           <div class="form-group">
             <label for="field-visit-type">Visit Type</label>
-            <input type="text" id="field-visit-type" class="form-control" placeholder="e.g. Antenatal Care (ANC), Postnatal (PNC)">
+            <input type="text" id="field-visit-type" name="visit_type" class="form-control" autocomplete="off" placeholder="e.g. Antenatal Care (ANC)…">
           </div>
 
           <div class="form-group">
             <label for="field-pregnancy-months">Pregnancy Months (if pregnant)</label>
-            <input type="number" id="field-pregnancy-months" class="form-control" min="1" max="10" placeholder="e.g. 8">
+            <input type="number" id="field-pregnancy-months" name="pregnancy_months" class="form-control" inputmode="numeric" min="1" max="10" autocomplete="off" placeholder="e.g. 8…">
           </div>
 
           <div class="form-group">
             <label for="field-bp-systolic">BP Systolic (mmHg)</label>
-            <input type="number" id="field-bp-systolic" class="form-control" placeholder="e.g. 118">
+            <input type="number" id="field-bp-systolic" name="bp_systolic" class="form-control" inputmode="numeric" autocomplete="off" placeholder="e.g. 118…">
           </div>
 
           <div class="form-group">
             <label for="field-bp-diastolic">BP Diastolic (mmHg)</label>
-            <input type="number" id="field-bp-diastolic" class="form-control" placeholder="e.g. 76">
+            <input type="number" id="field-bp-diastolic" name="bp_diastolic" class="form-control" inputmode="numeric" autocomplete="off" placeholder="e.g. 76…">
           </div>
 
           <div class="form-group">
             <label for="field-hemoglobin">Hemoglobin (g/dL)</label>
-            <input type="number" step="0.1" id="field-hemoglobin" class="form-control" placeholder="e.g. 11.5">
+            <input type="number" step="0.1" id="field-hemoglobin" name="hemoglobin" class="form-control" inputmode="decimal" autocomplete="off" placeholder="e.g. 11.5…">
           </div>
 
           <div class="form-group">
             <label for="field-next-visit">Next Visit Due Date</label>
-            <input type="date" id="field-next-visit" class="form-control">
+            <input type="date" id="field-next-visit" name="next_visit_date" class="form-control" autocomplete="off">
           </div>
 
           <div class="form-group full-width">
             <label for="field-symptoms">Symptoms (comma-separated)</label>
-            <input type="text" id="field-symptoms" class="form-control" placeholder="e.g. headache, blurred vision, fever">
+            <input type="text" id="field-symptoms" name="symptoms" class="form-control" autocomplete="off" placeholder="e.g. headache, blurred vision, fever…">
           </div>
 
           <div class="form-group full-width">
             <label for="field-actions">Actions Taken (comma-separated)</label>
-            <input type="text" id="field-actions" class="form-control" placeholder="e.g. IFA tablets given, paracetamol advised, referred to PHC">
+            <input type="text" id="field-actions" name="actions_taken" class="form-control" autocomplete="off" placeholder="e.g. IFA tablets given, paracetamol advised…">
           </div>
 
           <div class="form-group full-width">
-            <label>Raw Spoken Transcript</label>
-            <div id="field-raw-transcript" class="raw-transcript-view"></div>
+            <span id="raw-transcript-label" class="field-heading-label">Raw Spoken Transcript</span>
+            <div id="field-raw-transcript" class="raw-transcript-view" aria-labelledby="raw-transcript-label"></div>
           </div>
         </form>
 
         <div class="review-actions">
-          <button id="cancel-review-btn" class="btn btn-secondary">Edit Voice Note</button>
-          <button id="confirm-save-btn" class="btn btn-success">
-            <span>✅ Confirm & Save Visit Record</span>
+          <button type="button" id="cancel-review-btn" class="btn btn-secondary">Edit Voice Note</button>
+          <button type="button" id="confirm-save-btn" class="btn btn-success">
+            <span><span aria-hidden="true">✅</span> Confirm &amp; Save Visit Record</span>
           </button>
         </div>
       </div>
     </section>
 
     <!-- SECTION 2: VISITS LIST -->
-    <section id="visits-tab" class="tab-pane">
+    <section id="visits-tab" class="tab-pane" role="tabpanel">
       <div class="card">
         <div class="section-header">
           <div>
             <h2>Saved Visit Records</h2>
             <p class="section-desc">Tap any row to view expanded clinical details, vitals, and actions taken.</p>
           </div>
-          <button id="refresh-visits-btn" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+          <button type="button" id="refresh-visits-btn" class="btn btn-sm btn-secondary"><span aria-hidden="true">🔄</span> Refresh</button>
         </div>
 
         <!-- Due Follow-ups Banner / Section -->
         <div id="due-followups-card" class="due-card hidden">
           <div class="due-header">
-            <span class="due-icon">⏰</span>
+            <span class="due-icon" aria-hidden="true">⏰</span>
             <div>
               <h3>Follow-ups Due Today or Overdue (<span id="due-badge-count">0</span>)</h3>
               <p class="due-subtext">Beneficiaries requiring prompt field visits or telephone follow-up.</p>
@@ -308,7 +312,7 @@
             </thead>
             <tbody id="visits-tbody">
               <tr>
-                <td colspan="6" class="text-center">Loading visits...</td>
+                <td colspan="6" class="text-center">Loading visits…</td>
               </tr>
             </tbody>
           </table>
@@ -322,11 +326,11 @@
     </section>
 
     <!-- SECTION 3: FLAGGED CASES (SUPERVISOR TAB) -->
-    <section id="flagged-tab" class="tab-pane">
+    <section id="flagged-tab" class="tab-pane" role="tabpanel">
       <div class="card">
         <div class="section-header">
           <div>
-            <h2>🚨 Flagged Danger Cases (Supervisor / MO Review)</h2>
+            <h2><span aria-hidden="true">🚨</span> Flagged Danger Cases (Supervisor / MO Review)</h2>
             <p class="section-desc">High-risk cases requiring urgent primary health centre referral or follow-up.</p>
           </div>
           <span class="badge badge-danger" id="flagged-badge-count">0 Cases Flagged</span>
@@ -334,28 +338,33 @@
         <div id="flagged-cards-container" class="flagged-container">
           <div class="empty-state">No danger signs flagged so far.</div>
         </div>
+        <div id="flagged-pagination" class="pagination-bar hidden">
+          <button id="prev-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">← Previous</button>
+          <span id="flagged-page-info-label" class="page-info-label"></span>
+          <button id="next-flagged-page-btn" type="button" class="btn btn-sm btn-secondary">Next →</button>
+        </div>
       </div>
     </section>
 
     <!-- SECTION 4: EXPORT & TOOLS -->
-    <section id="export-tab" class="tab-pane">
+    <section id="export-tab" class="tab-pane" role="tabpanel">
       <div class="card">
-        <h2>Data Export & Demo Tools</h2>
+        <h2>Data Export &amp; Demo Tools</h2>
         <p class="section-desc">Download records for administrative reporting or load synthetic test data for evaluation.</p>
 
         <div class="export-grid">
           <div class="export-box">
-            <h3>📥 Export to CSV</h3>
+            <h3><span aria-hidden="true">📥</span> Export to CSV</h3>
             <p>Download all recorded visits in standard CSV format for offline reporting.</p>
             <a href="/api/export.csv" id="csv-export-btn" class="btn btn-primary" download="asha_bol_visits.csv">
-              <span>📊 Download CSV File</span>
+              <span><span aria-hidden="true">📊</span> Download CSV File</span>
             </a>
           </div>
 
           <div id="seed-box" class="export-box hidden">
-            <h3>🌱 Seed Synthetic Demo Data</h3>
+            <h3><span aria-hidden="true">🌱</span> Seed Synthetic Demo Data</h3>
             <p>Populate the database with realistic synthetic sample visits (including flagged high BP and danger cases).</p>
-            <button id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
+            <button type="button" id="seed-data-btn" class="btn btn-secondary">Load Synthetic Sample Data</button>
           </div>
         </div>
       </div>
@@ -367,13 +376,13 @@
     <div class="footer-container">
       <div class="footer-badges">
         <span class="footer-item"><strong>Speech Engine:</strong> <span id="speech-engine-label">Web Speech API (Browser native)</span></span>
-        <span class="footer-separator">•</span>
-        <span class="footer-item"><strong>Extraction Engine:</strong> <span id="extraction-engine-label">Detecting...</span></span>
-        <span class="footer-separator">•</span>
+        <span class="footer-separator" aria-hidden="true">•</span>
+        <span class="footer-item"><strong>Extraction Engine:</strong> <span id="extraction-engine-label">Detecting…</span></span>
+        <span class="footer-separator" aria-hidden="true">•</span>
         <span class="footer-item"><strong>Storage:</strong> SQLite (Local Docker Volume)</span>
       </div>
       <div class="footer-subtext">
-        ASHA Bol Prototype • Round 2 Submission • Synthetic Data Only • No Real Patient Identifiers
+        <span translate="no">ASHA&nbsp;Bol</span> Prototype • Round 2 Submission • Synthetic Data Only • No Real Patient Identifiers
       </div>
     </div>
   </footer>
