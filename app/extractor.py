@@ -165,65 +165,111 @@ def parse_rule_based(transcript: str, language: str = "hi-IN") -> dict[str, Any]
                 beneficiary_name = cand
                 break
 
-    # 5. Symptoms Extraction
+    # 5. Symptoms Extraction (grouped across all 4 supported languages, respecting negation)
     symptoms: list[str] = []
-    symptom_triggers = [
-        ("sar mein dard aur dhundhla dikh raha hai", ["Severe headache (sar mein dard)", "Blurred vision (dhundhla dikh raha hai)"]),
-        ("sar mein dard", ["Headache (sar mein dard)"]),
-        ("sar dard", ["Headache"]),
-        ("dhundhla", ["Blurred vision"]),
-        ("fever 102", ["High fever (102°F)"]),
-        ("fever 101", ["Fever (101°F)"]),
-        ("fever", ["Fever"]),
-        ("bukhar", ["Fever (bukhar)"]),
-        ("pani", ["Fever"]),
-        ("kaichal", ["Fever"]),
-        ("bleeding", ["Vaginal bleeding"]),
-        ("rakthasravam", ["Bleeding"]),
-        ("convulsions", ["Convulsions / Fits"]),
-        ("fits", ["Convulsions / Fits"]),
-        ("daura", ["Fits"]),
-        ("reduced movement", ["Reduced fetal movement"]),
-        ("no movement", ["Absent fetal movement"]),
-        ("swelling", ["Pedal edema / swelling"]),
-        ("soojan", ["Swelling (soojan)"])
-    ]
     fetal_normal = any(
         ok in lower_text
-        for ok in ("fetal movement is normal", "normal fetal movement", "movement is normal")
+        for ok in ("fetal movement is normal", "normal fetal movement", "kicking actively", "movement is normal")
     )
-    for trigger, symp_list in symptom_triggers:
-        if trigger == "no movement":
-            matched = not fetal_normal and (trigger in lower_text)
-        else:
-            matched = bool(_find_non_negated_match(transcript, [trigger]))
-        if matched:
-            for s in symp_list:
-                if s not in symptoms:
-                    symptoms.append(s)
 
-    # 6. Actions Taken
-    actions_taken: list[str] = []
-    action_triggers = [
-        ("iron tablets given", "Iron & Folic Acid (IFA) tablets distributed"),
-        ("iron tablets", "Iron tablets given"),
-        ("ifa tablets", "IFA tablets distributed"),
-        ("calcium tablets", "Calcium supplements provided"),
-        ("calcium", "Calcium tablets provided"),
-        ("paracetamol syrup advised", "Paracetamol syrup advised"),
-        ("paracetamol", "Paracetamol given/advised"),
-        ("breast feeding well", "Breastfeeding monitored and encouraged"),
-        ("breast feeding", "Breastfeeding counselled"),
-        ("referred to phc", "Referred to Primary Health Centre (PHC)"),
-        ("referred", "Referral initiated"),
-        ("hospital", "Advised hospital visit"),
-        ("diet", "Nutritional diet counselling provided"),
-        ("rest", "Adequate bed rest advised")
+    absent_fetal_phrases = (
+        "no fetal movement",
+        "absent fetal movement",
+        "no movement",
+        "baby not moving",
+        "bacha hil nahi raha",
+        "ilakkamilla",
+        "asavu illai",
+        "बच्चा हिल नहीं रहा",
+        "കുട്ടി അനങ്ങുന്നില്ല",
+        "குழந்தை அசைவு இல்லை",
+    )
+    reduced_fetal_phrases = [
+        "reduced fetal movement",
+        "reduced movement",
+        "hilchal kam",
+        "movement kam",
+        "ചലനം കുറവ്",
+        "कम हिलना",
+        "குறைந்த அசைவு",
     ]
-    for trigger, act_text in action_triggers:
-        if trigger in lower_text:
-            if act_text not in actions_taken:
-                actions_taken.append(act_text)
+    if not fetal_normal and any(phrase in lower_text for phrase in absent_fetal_phrases):
+        symptoms.append("Absent fetal movement")
+    elif _find_non_negated_match(transcript, reduced_fetal_phrases):
+        symptoms.append("Reduced fetal movement")
+
+    symptom_groups: list[list[tuple[list[str], str]]] = [
+        [
+            (["severe headache", "tez sir dard", "तेज सिर दर्द", "കടുത്ത തലവേദന", "கடுமையான தலைவலி"], "Severe headache"),
+            (["headache", "sar mein dard", "sar dard", "thala vedhana", "thalai vali", "सिर दर्द", "തലവേദന", "தலைவலி"], "Headache"),
+        ],
+        [
+            (["blurred vision", "dim vision", "blur", "dhundhla dikh raha hai", "dhundhla", "kazhcha kuraivu", "dristi kuraivu", "धुंधला", "കാഴ്ച മങ്ങൽ", "பார்வை மங்கல்"], "Blurred vision"),
+        ],
+        [
+            (["fever 102"], "High fever (102°F)"),
+            (["fever 101"], "Fever (101°F)"),
+            (["high fever", "severe fever", "tez bukhar", "kaduvaana kaichal", "koodiya pani", "तेज बुखार", "കടുത്ത പനി", "கடும் காய்ச்சல்"], "High fever"),
+            (["fever", "bukhar", "pani", "kaichal", "बुखार", "പനി", "காய்ச்சல்"], "Fever"),
+        ],
+        [
+            (["heavy bleeding", "vaginal bleeding", "bleeding", "rakthasravam", "raktham pokku", "raththa pokku", "khoon behna", "khoon aa raha", "bahut khoon", "रक्तस्राव", "खून", "രക്തസ്രാവം", "இரத்தப்போக்கு"], "Vaginal bleeding"),
+        ],
+        [
+            (["convulsion", "convulsions", "seizure", "fits", "fit", "daura", "valivu", "kaaka valippu", "दौरा", "അപസ്മാരം", "വലിപ്പ്", "வலிப்பு"], "Convulsions / Fits"),
+        ],
+        [
+            (["pedal edema", "swelling", "soojan", "sujan", "सूजन", "വീക്കം", "வீக்கம்"], "Pedal edema / swelling"),
+        ],
+    ]
+    for group in symptom_groups:
+        for keywords, canonical_symptom in group:
+            if _find_non_negated_match(transcript, keywords):
+                if canonical_symptom not in symptoms:
+                    symptoms.append(canonical_symptom)
+                break
+
+    # 6. Actions Taken (deduplicated per canonical action group)
+    actions_taken: list[str] = []
+    action_groups: list[list[tuple[str, str]]] = [
+        [
+            ("iron tablets given", "Iron & Folic Acid (IFA) tablets distributed"),
+            ("iron tablets", "Iron & Folic Acid (IFA) tablets distributed"),
+            ("ifa tablets", "Iron & Folic Acid (IFA) tablets distributed"),
+            ("iron and folic acid", "Iron & Folic Acid (IFA) tablets distributed"),
+            ("folic acid", "Iron & Folic Acid (IFA) tablets distributed"),
+        ],
+        [
+            ("calcium tablets", "Calcium supplements provided"),
+            ("calcium", "Calcium supplements provided"),
+        ],
+        [
+            ("paracetamol syrup advised", "Paracetamol syrup advised"),
+            ("paracetamol syrup", "Paracetamol syrup advised"),
+            ("paracetamol", "Paracetamol given/advised"),
+        ],
+        [
+            ("breast feeding well", "Breastfeeding monitored and encouraged"),
+            ("breastfeeding well", "Breastfeeding monitored and encouraged"),
+            ("breast feeding", "Breastfeeding counselled"),
+            ("breastfeeding", "Breastfeeding counselled"),
+        ],
+        [
+            ("referred to phc", "Referred to Primary Health Centre (PHC)"),
+            ("referred to hospital", "Referred to hospital"),
+            ("hospital referral", "Advised hospital referral"),
+            ("referred", "Referral initiated"),
+            ("hospital", "Advised hospital visit"),
+        ],
+        [("diet", "Nutritional diet counselling provided")],
+        [("rest", "Adequate bed rest advised")],
+    ]
+    for group in action_groups:
+        for trigger, act_text in group:
+            if re.search(rf"\b{re.escape(trigger)}\b", lower_text):
+                if act_text not in actions_taken:
+                    actions_taken.append(act_text)
+                break
 
     # 7. Next Visit Date (computed in APP_TIMEZONE)
     next_visit_date: str | None = None

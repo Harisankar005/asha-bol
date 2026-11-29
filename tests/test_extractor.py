@@ -105,3 +105,51 @@ def test_gemini_timeout_or_error_falls_back_to_rule_parser():
             assert len(result["danger_flags"]) >= 2
     finally:
         settings.gemini_api_key = original_key
+
+
+def test_symptoms_populated_across_languages_and_respects_negation():
+    """Symptoms populate matched phrases across all 4 languages while respecting negation."""
+    r1 = extract_visit_data("Radha, BP 150 by 100, severe headache and blurred vision", "en-IN")
+    assert r1["extracted"]["symptoms"] == ["Severe headache", "Blurred vision"]
+    assert any("Convulsions, Fits" in f for f in r1["danger_flags"])
+
+    r2 = extract_visit_data(
+        "Meera, 7 months pregnant, BP 118 by 76, no bleeding, no headache, no fever",
+        "en-IN",
+    )
+    assert r2["extracted"]["symptoms"] == []
+    assert r2["danger_flags"] == []
+
+    # Hindi, Malayalam, and Tamil script symptom extraction
+    hi = extract_visit_data("लता, तेज सिर दर्द और रक्तस्राव", "hi-IN")
+    assert "Severe headache" in hi["extracted"]["symptoms"]
+    assert "Vaginal bleeding" in hi["extracted"]["symptoms"]
+
+    ml = extract_visit_data("സീത, തലവേദന, കാഴ്ച മങ്ങൽ, കുട്ടി അനങ്ങുന്നില്ല", "ml-IN")
+    assert "Absent fetal movement" in ml["extracted"]["symptoms"]
+    assert "Headache" in ml["extracted"]["symptoms"]
+    assert "Blurred vision" in ml["extracted"]["symptoms"]
+
+    ta = extract_visit_data("மீனா, காய்ச்சல் மற்றும் இரத்தப்போக்கு", "ta-IN")
+    assert "Fever" in ta["extracted"]["symptoms"]
+    assert "Vaginal bleeding" in ta["extracted"]["symptoms"]
+
+
+def test_actions_deduplicated_to_canonical_wording():
+    """Near-duplicate action phrases collapse to one canonical intervention."""
+    r1 = extract_visit_data(
+        "Sunita, 8 months pregnant, BP 118 by 76, iron tablets given, next visit in two weeks",
+        "en-IN",
+    )
+    assert r1["extracted"]["actions_taken"] == ["Iron & Folic Acid (IFA) tablets distributed"]
+
+    r2 = extract_visit_data(
+        "Anitha, calcium tablets provided, paracetamol syrup advised, breast feeding well, referred to PHC",
+        "en-IN",
+    )
+    assert r2["extracted"]["actions_taken"] == [
+        "Calcium supplements provided",
+        "Paracetamol syrup advised",
+        "Breastfeeding monitored and encouraged",
+        "Referred to Primary Health Centre (PHC)",
+    ]
