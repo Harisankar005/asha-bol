@@ -1,10 +1,11 @@
 /**
  * ASHA Bol — Offline App-Shell Service Worker
- * Pre-caches static UI shell so the app installs and opens offline on mobile devices.
- * Never caches /api/* or /health responses so clinical writes and connectivity checks stay accurate.
+ * - Never intercepts or caches /api/*, /health, or /sw.js (always network).
+ * - Uses strict network-first for HTML, JS, CSS, manifest, and icons; serves Cache Storage
+ *   entries only as an offline fallback when network fetch fails.
  */
 
-const CACHE_NAME = 'asha-bol-shell-v1';
+const CACHE_NAME = 'asha-bol-shell-v2';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
@@ -25,13 +26,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key.startsWith('asha-bol-') && key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -42,41 +39,33 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept API endpoints or live health checks
-  if (url.pathname.startsWith('/api/') || url.pathname === '/health') {
+  // Never cache or intercept API endpoints, health probes, or the service worker script itself
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname === '/sw.js') {
     return;
   }
 
-  // App shell navigation: network-first, falling back to cached '/' when offline
-  if (request.mode === 'navigate' || url.pathname === '/') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match('/'))
-    );
-    return;
-  }
-
-  // Static assets & manifest: cache-first with background refresh
+  // Network-first for HTML navigations, JS, CSS, manifest, and icons; cache only on offline fallback
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (
+          response &&
+          response.ok &&
+          (url.pathname === '/' ||
+            url.pathname === '/manifest.json' ||
+            url.pathname.startsWith('/static/'))
+        ) {
+          const cacheKey = request.mode === 'navigate' ? '/' : request;
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
+        }
+        return response;
+      })
+      .catch(() => {
+        if (request.mode === 'navigate') {
+          return caches.match('/');
+        }
+        return caches.match(request);
+      })
   );
 });

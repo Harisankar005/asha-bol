@@ -671,12 +671,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // -------------------------------------------------------------
   // 10. Load Saved Visits, Due Follow-ups & Flagged Cases (XSS-Safe DOM)
   // -------------------------------------------------------------
+  let visitsLoadSeq = 0;
   async function loadVisits() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return;
     }
+    const seq = ++visitsLoadSeq;
     try {
       const res = await fetch('/api/visits');
+      if (seq !== visitsLoadSeq) return;
       if (!res.ok) {
         if (res.status === 403) {
           visitsTbody.textContent = '';
@@ -691,7 +694,9 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error('Failed to load visits');
       }
 
-      allVisitsCache = await res.json();
+      const data = await res.json();
+      if (seq !== visitsLoadSeq) return;
+      allVisitsCache = data;
       currentPage = 1;
       renderVisitsPage();
       renderDueFollowups(allVisitsCache);
